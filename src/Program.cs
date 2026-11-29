@@ -114,24 +114,30 @@ internal partial class TransferWindow : Window
             {
                 if (pendingUpdate is { } pending)
                 {
-                    if (accessPoint is not null || accessShutdown is not null || !accessToggle.IsEnabled ||
-                        !centerToggle.IsEnabled || browserServer is not null || !browserSession.IsEnabled ||
-                        downloadServer is not null || !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled)
+                    if (accessShutdown is not null || !accessToggle.IsEnabled ||
+                        !centerToggle.IsEnabled || !browserSession.IsEnabled ||
+                        !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled)
                     {
-                        updateStatus.Text = L.T("Güncellemeden önce aktarım oturumunu ve SMB kurulumunu tamamlayın.");
+                        var busy = L.IsEnglish ? "An operation is still running. Wait for it to finish, then try again."
+                            : "Bir işlem hâlâ sürüyor. Tamamlandığında güncellemeyi yeniden başlatın.";
+                        updateStatus.Text = busy;
+                        ShowNotice(L.T("Güncelleme hazır"), busy);
                         return;
                     }
                     var prompt = L.T("{0} yüklensin ve iFerry yeniden başlatılsın mı?", pending.Tag);
-                    if (centerServer is not null)
-                        prompt += "\n\n" + L.T("Güncelleme Aktarım Merkezi’ni kapatır. Devam eden aktarımların bitmesini bekleyin.");
-                    if (!ShowNotice(L.T("Güncelleme hazır"), prompt, L.T("Güncelle"))) return;
                     applyingUpdate = true;
-                    if (centerServer is not null)
-                    {
-                        centerToggle.IsEnabled = false;
-                        try { await StopCenter(); }
-                        finally { centerToggle.IsEnabled = true; }
-                    }
+                    if (centerServer is not null || browserServer is not null || downloadServer is not null || accessPoint is not null)
+                        prompt += "\n\n" + (L.IsEnglish
+                            ? "Updating closes open transfer sessions and temporary Wi-Fi. Wait for transfers to finish before continuing."
+                            : "Güncelleme açık aktarım oturumlarını ve geçici Wi-Fi ağını kapatır. Devam etmeden önce aktarımların bitmesini bekleyin.");
+                    if (!ShowNotice(L.T("Güncelleme hazır"), prompt, L.T("Güncelle"))) return;
+                    IsEnabled = false;
+                    if (browserServer is not null) await ToggleBrowserAsync();
+                    if (downloadServer is not null) await ToggleDownloadAsync();
+                    if (centerServer is not null) await StopCenter();
+                    if (accessPoint is not null) await StopAccessPointAsync();
+                    if (browserServer is not null || downloadServer is not null)
+                        throw new InvalidOperationException(L.T("Önce aktarım oturumlarını kapatın."));
                     var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
                     var updater = Path.Combine(pending.Stage, "ApplyUpdate.ps1");
                     File.Copy(Path.Combine(AppContext.BaseDirectory, "Update-iFerry.ps1"), updater, true);
@@ -154,7 +160,7 @@ internal partial class TransferWindow : Window
                 if (pendingUpdate is not null) update.Content = L.T("Yeniden başlat ve güncelle");
             }
             catch (Exception ex) { updateStatus.Text = manual ? ex.Message : L.T("Güncelleme denetlenemedi."); }
-            finally { applyingUpdate = false; update.IsEnabled = true; }
+            finally { applyingUpdate = false; IsEnabled = true; update.IsEnabled = true; }
         }
     }
 
