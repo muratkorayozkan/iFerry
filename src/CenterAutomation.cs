@@ -109,12 +109,12 @@ internal partial class TransferWindow
 
     async Task CheckNetworkAsync()
     {
-        if (autoProfile is null || accessPoint is not null || closingCenter || !centerToggle.IsEnabled || checkingNetwork) return;
+        if (autoProfile is null || accessPoint is not null || closingCenter || !centerToggle.IsEnabled || checkingNetwork || applyingUpdate) return;
         checkingNetwork = true;
         try
         {
             string? profile = await NetworkProfile();
-            if (closingCenter || accessPoint is not null || !centerToggle.IsEnabled) return;
+            if (closingCenter || accessPoint is not null || !centerToggle.IsEnabled || applyingUpdate) return;
             if (profile != previousProfile) autoPaused = false;
             previousProfile = profile;
             var ip = Wifi()?.GetIPProperties().UnicastAddresses.FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork)?.Address;

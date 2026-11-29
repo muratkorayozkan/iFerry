@@ -141,5 +141,6 @@
   "{0} hesabıyla bağlanabilirsiniz.": "Connect with the {0} account.",
   "Kesintiden sonra devam edebilsin": "Allow resuming after interruption",
   "Windows dosyayı kaydediyor…": "Windows is saving the file…",
-  "Bağlantı kesildi": "Connection interrupted"
+  "Bağlantı kesildi": "Connection interrupted",
+  "Güncelleme Aktarım Merkezi’ni kapatır. Devam eden aktarımların bitmesini bekleyin.": "Updating closes Transfer Center. Wait for any active transfers to finish."
 }

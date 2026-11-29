@@ -45,6 +45,7 @@ internal partial class TransferWindow : Window
     WebApplication? downloadServer;
     (string Stage, string Tag)? pendingUpdate;
     bool installing;
+    bool applyingUpdate;
 
     public TransferWindow()
     {
@@ -113,12 +114,24 @@ internal partial class TransferWindow : Window
             {
                 if (pendingUpdate is { } pending)
                 {
-                    if (accessPoint is not null || centerServer is not null || !centerToggle.IsEnabled || browserServer is not null || downloadServer is not null || !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled)
+                    if (accessPoint is not null || accessShutdown is not null || !accessToggle.IsEnabled ||
+                        !centerToggle.IsEnabled || browserServer is not null || !browserSession.IsEnabled ||
+                        downloadServer is not null || !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled)
                     {
                         updateStatus.Text = L.T("Güncellemeden önce aktarım oturumunu ve SMB kurulumunu tamamlayın.");
                         return;
                     }
-                    if (!ShowNotice(L.T("Güncelleme hazır"), L.T("{0} yüklensin ve iFerry yeniden başlatılsın mı?", pending.Tag), L.T("Güncelle"))) return;
+                    var prompt = L.T("{0} yüklensin ve iFerry yeniden başlatılsın mı?", pending.Tag);
+                    if (centerServer is not null)
+                        prompt += "\n\n" + L.T("Güncelleme Aktarım Merkezi’ni kapatır. Devam eden aktarımların bitmesini bekleyin.");
+                    if (!ShowNotice(L.T("Güncelleme hazır"), prompt, L.T("Güncelle"))) return;
+                    applyingUpdate = true;
+                    if (centerServer is not null)
+                    {
+                        centerToggle.IsEnabled = false;
+                        try { await StopCenter(); }
+                        finally { centerToggle.IsEnabled = true; }
+                    }
                     var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
                     var updater = Path.Combine(pending.Stage, "ApplyUpdate.ps1");
                     File.Copy(Path.Combine(AppContext.BaseDirectory, "Update-iFerry.ps1"), updater, true);
@@ -141,7 +154,7 @@ internal partial class TransferWindow : Window
                 if (pendingUpdate is not null) update.Content = L.T("Yeniden başlat ve güncelle");
             }
             catch (Exception ex) { updateStatus.Text = manual ? ex.Message : L.T("Güncelleme denetlenemedi."); }
-            finally { update.IsEnabled = true; }
+            finally { applyingUpdate = false; update.IsEnabled = true; }
         }
     }
 
