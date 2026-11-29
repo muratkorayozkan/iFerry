@@ -15,7 +15,7 @@ internal partial class TransferWindow
     DateTime nextSweep;
     string storage = "";
     bool closingCenter;
-    const string ClosedText = "Merkez kapalı. Windows’u iPhone’un erişim noktasına bağlayıp merkezi açın.";
+    static readonly string ClosedText = L.T("Merkez kapalı. Windows’u iPhone’un erişim noktasına bağlayıp merkezi açın.");
     static string PipeName => "iFerry-Center-" + WindowsIdentity.GetCurrent().User!.Value;
 
     void ConfigureCenter()
@@ -38,7 +38,7 @@ internal partial class TransferWindow
         });
         revokePhone.Click += (_, _) => CenterAction(() =>
         {
-            if (phone.SelectedItem is not CenterDevice d || !ShowNotice("Cihazı kaldır", d.Name + " için bağlantı ve giden kutusu kaldırılsın mı?", "Kaldır")) return;
+            if (phone.SelectedItem is not CenterDevice d || !ShowNotice(L.T("Cihazı kaldır"), d.Name + L.T(" için bağlantı ve giden kutusu kaldırılsın mı?"), L.T("Kaldır"))) return;
             center!.Revoke(d.Key); ReloadPhones();
         });
         phone.SelectionChanged += (_, _) =>
@@ -79,14 +79,14 @@ internal partial class TransferWindow
                 centerLifetime = new CancellationTokenSource();
                 pipeTask = ListenExplorer(centerLifetime.Token);
                 centerControls.IsEnabled = true;
-                centerToggle.Content = "Merkezi kapat";
+                centerToggle.Content = L.T("Merkezi kapat");
                 ReloadPhones();
                 RefreshCenter();
             }
             catch (Exception ex)
             {
                 await StopCenter();
-                diagnosis.Text = "Merkez açılamadı. Wi-Fi bağlantısını, açık diğer iFerry örneklerini ve 47330 portunu kontrol edin. " + ex.Message;
+                diagnosis.Text = L.T("Merkez açılamadı. Wi-Fi bağlantısını, açık diğer iFerry örneklerini ve 47330 portunu kontrol edin. ") + ex.Message;
             }
             finally { centerToggle.IsEnabled = true; }
     }
@@ -112,10 +112,10 @@ internal partial class TransferWindow
         {
             center.Sweep();
             var bytes = new DirectoryInfo(center.Cache).EnumerateFiles("*.part", SearchOption.AllDirectories).Sum(f => f.Length);
-            storage = $"Parça önbelleği {bytes:N0} bayt · saklama süresi {CenterStore.KeepDays} gün.";
+            storage = L.T("Parça önbelleği {0:N0} bayt · saklama süresi {1} gün.", bytes, CenterStore.KeepDays);
             nextSweep = DateTime.UtcNow.AddMinutes(1);
         }
-        diagnosis.Text = $"Wi-Fi · {centerServer.Urls.Single()} · {storage} Kopyalar: {center.CopiesSize:N0} bayt. .local adresi açılmazsa IP adresini kullanın.";
+        diagnosis.Text = L.T("Wi-Fi · {0} · {1} Kopyalar: {2:N0} bayt. .local adresi açılmazsa IP adresini kullanın.", centerServer.Urls.Single(), storage, center.CopiesSize);
         if (phone.SelectedItem is CenterDevice d)
         {
             var items = center.Items(d.Key);
@@ -139,7 +139,7 @@ internal partial class TransferWindow
         center?.Dispose(); center = null;
         centerControls.IsEnabled = false; phone.ItemsSource = null;
         centerAddress.Clear(); centerQr.Source = null; outgoing.ItemsSource = null;
-        diagnosis.Text = ClosedText; centerToggle.Content = "Merkezi aç"; nextSweep = default;
+        diagnosis.Text = ClosedText; centerToggle.Content = L.T("Merkezi aç"); nextSweep = default;
     }
 
     // Explorer launches a new process. Forward its selection to the active center.

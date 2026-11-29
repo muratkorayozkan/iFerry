@@ -34,7 +34,7 @@ internal static class Updates
         string digest = asset.GetProperty("digest").GetString() ?? "";
         long size = asset.GetProperty("size").GetInt64();
         if (!digest.StartsWith("sha256:", StringComparison.Ordinal) || digest.Length != 71 || size is <= 0 or > 32_000_000)
-            throw new InvalidDataException("Güncelleme özeti veya boyutu geçersiz.");
+            throw new InvalidDataException(L.T("Güncelleme özeti veya boyutu geçersiz."));
         using var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
         response.EnsureSuccessStatusCode();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
@@ -44,17 +44,17 @@ internal static class Updates
         int read;
         while ((read = await input.ReadAsync(buffer, timeout.Token)) > 0)
         {
-            if (zip.Length + read > size) throw new InvalidDataException("Güncelleme boyutu uyuşmuyor.");
+            if (zip.Length + read > size) throw new InvalidDataException(L.T("Güncelleme boyutu uyuşmuyor."));
             zip.Write(buffer, 0, read);
         }
         if (zip.Length != size || !Convert.ToHexString(SHA256.HashData(zip.GetBuffer().AsSpan(0, (int)size)))
             .Equals(digest[7..], StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Güncelleme özeti uyuşmuyor.");
+            throw new InvalidDataException(L.T("Güncelleme özeti uyuşmuyor."));
         zip.Position = 0;
         using var archive = new ZipArchive(zip);
         if (archive.Entries.Count != Files.Length || Files.Any(name => archive.Entries.Count(e => e.FullName == name) != 1) ||
             archive.Entries.Sum(e => e.Length) > 64_000_000)
-            throw new InvalidDataException("Güncelleme paketinin içeriği geçersiz.");
+            throw new InvalidDataException(L.T("Güncelleme paketinin içeriği geçersiz."));
         string stage = Path.Combine(Path.GetTempPath(), $"iFerry-{Guid.NewGuid():N}");
         Directory.CreateDirectory(stage);
         try
@@ -63,7 +63,7 @@ internal static class Updates
                 entry.ExtractToFile(Path.Combine(stage, entry.FullName));
             var packaged = AssemblyName.GetAssemblyName(Path.Combine(stage, "iFerry.dll")).Version;
             if (packaged != new Version(version.Major, version.Minor, version.Build, 0))
-                throw new InvalidDataException("Paket sürümü yayın etiketiyle uyuşmuyor.");
+                throw new InvalidDataException(L.T("Paket sürümü yayın etiketiyle uyuşmuyor."));
             return (stage, tag);
         }
         catch { Directory.Delete(stage, true); throw; }

@@ -150,7 +150,7 @@ internal static partial class BrowserTransfer
                         if (File.Exists(target)) continue;
                         await File.WriteAllTextAsync(receipt + ".tmp", Path.GetRelativePath(folder, target), ct);
                         File.Move(receipt + ".tmp", receipt, true);
-                        try { File.Move(temp, target); store.Record(device, name, "Windows’a kaydedildi"); report?.Invoke($"{name} · Tamamlandı"); return Results.Text(name); }
+                        try { File.Move(temp, target); store.Record(device, name, "Windows’a kaydedildi"); report?.Invoke($"{name} · {L.T("Tamamlandı")}"); return Results.Text(name); }
                         catch (IOException) when (File.Exists(target)) { File.Delete(receipt); }
                     }
                 }

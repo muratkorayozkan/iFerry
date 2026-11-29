@@ -23,8 +23,8 @@ internal partial class TransferWindow
         remember.IsChecked = File.Exists(pairingPath);
         forget.Click += (_, _) =>
         {
-            try { File.Delete(pairingPath); remember.IsChecked = false; browserStatus.Text = "Kayıtlı bağlantı kaldırıldı."; }
-            catch (Exception ex) { ShowNotice("Eşleşme kaldırılamadı", ex.Message); }
+            try { File.Delete(pairingPath); remember.IsChecked = false; browserStatus.Text = L.T("Kayıtlı bağlantı kaldırıldı."); }
+            catch (Exception ex) { ShowNotice(L.T("Eşleşme kaldırılamadı"), ex.Message); }
         };
         explorer.Click += (_, _) =>
         {
@@ -36,21 +36,21 @@ internal partial class TransferWindow
                 link.TargetPath = Environment.ProcessPath!;
                 link.WorkingDirectory = AppContext.BaseDirectory;
                 link.Save();
-                sendStatus.Text = "Gezginde dosyaları seçip Gönder → iFerry yolunu kullanın.";
+                sendStatus.Text = L.T("Gezginde dosyaları seçip Gönder → iFerry yolunu kullanın.");
             }
-            catch (Exception ex) { ShowNotice("Kısayol oluşturulamadı", ex.Message); }
+            catch (Exception ex) { ShowNotice(L.T("Kısayol oluşturulamadı"), ex.Message); }
         };
         listMode.Checked += (_, _) => RefreshDownloadQr();
         listMode.Unchecked += (_, _) => RefreshDownloadQr();
         copyText.Click += (_, _) =>
         {
-            try { Clipboard.SetText(messageText.Text); } catch (Exception ex) { ShowNotice("Kopyalanamadı", ex.Message); }
+            try { Clipboard.SetText(messageText.Text); } catch (Exception ex) { ShowNotice(L.T("Kopyalanamadı"), ex.Message); }
         };
         openLink.Click += (_, _) =>
         {
             if (WebLink(messageText.Text) is not { } uri) return;
             try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
-            catch (Exception ex) { ShowNotice("Açılamadı", ex.Message); }
+            catch (Exception ex) { ShowNotice(L.T("Açılamadı"), ex.Message); }
         };
     }
 
@@ -64,7 +64,7 @@ internal partial class TransferWindow
             writer.Write(Convert.ToHexString(RandomNumberGenerator.GetBytes(24)));
         }
         var token = File.ReadAllText(pairingPath);
-        if (token.Length != 48 || !token.All(Uri.IsHexDigit)) throw new IOException("Eşleşmeyi kaldırıp yeniden oluşturun.");
+        if (token.Length != 48 || !token.All(Uri.IsHexDigit)) throw new IOException(L.T("Eşleşmeyi kaldırıp yeniden oluşturun."));
         return token;
     }
 
@@ -80,7 +80,7 @@ internal partial class TransferWindow
         if (!send.IsEnabled) return;
         if (paths.Length == 0 || paths.Any(path => !File.Exists(path)))
         {
-            sendStatus.Text = "Göndermek için dosyaları seçin.";
+            sendStatus.Text = L.T("Göndermek için dosyaları seçin.");
             return;
         }
         await ToggleDownloadAsync(paths.Select(Path.GetFullPath).ToArray());

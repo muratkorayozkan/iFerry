@@ -41,20 +41,20 @@ internal static partial class BrowserTransfer
         server.MapGet(route, (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Content(page, "text/html; charset=utf-8");
+            return Results.Content(L.Html(page), "text/html; charset=utf-8");
         });
         server.MapPost(route, async (HttpRequest request, CancellationToken cancellation) =>
         {
-            if (!request.HasFormContentType) return Results.BadRequest("Dosya seçin.");
+            if (!request.HasFormContentType) return Results.BadRequest(L.T("Dosya seçin."));
             var form = await request.ReadFormAsync(new FormOptions { MultipartBodyLengthLimit = Limit }, cancellation);
             if (form.TryGetValue("text", out var value) && form.Files.Count == 0)
             {
                 var text = value.ToString();
                 if (string.IsNullOrWhiteSpace(text) || text.Length > 32768 || receiveText is null) return Results.BadRequest();
                 receiveText(text);
-                return Results.Text("Metin alındı.");
+                return Results.Text(L.T("Metin alındı."));
             }
-            if (form.Files.Count == 0) return Results.BadRequest("Dosya seçin.");
+            if (form.Files.Count == 0) return Results.BadRequest(L.T("Dosya seçin."));
             foreach (var file in form.Files)
             {
                 var name = string.Concat(Path.GetFileName(file.FileName)
@@ -69,18 +69,18 @@ internal static partial class BrowserTransfer
                     using (var input = file.OpenReadStream())
                         await CopyTracked(input, stream, name, report, cancellation);
                     CommitFile(temporary, destination, name);
-                    center?.Record(key, name, "Windows’a kaydedildi");
+                    center?.Record(key, name, L.T("Windows’a kaydedildi"));
                 }
-                catch (OperationCanceledException) { center?.Record(key, name, "Kesildi"); throw; }
+                catch (OperationCanceledException) { center?.Record(key, name, L.T("Kesildi")); throw; }
                 finally { File.Delete(temporary); }
             }
-            return Results.Content("Dosyalar kaydedildi.", "text/plain; charset=utf-8");
+            return Results.Content(L.T("Dosyalar kaydedildi."), "text/plain; charset=utf-8");
         });
     }
 
     public static Task<(WebApplication Server, string Address)> StartDownloadAsync(IPAddress ip, string[] paths, Action<string>? report = null)
     {
-        if (paths.Length == 0) throw new ArgumentException("Dosya seçin.");
+        if (paths.Length == 0) throw new ArgumentException(L.T("Dosya seçin."));
         var (server, route) = CreateSession(ip);
         IResult Download(int index, HttpContext context)
         {

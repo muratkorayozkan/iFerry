@@ -63,8 +63,8 @@ internal static partial class BrowserTransfer
                     u.Done = true;
                 }
                 Interlocked.Exchange(ref u.Offset, end);
-                report?.Invoke($"{u.Name} · {end:N0}/{u.Size:N0} bayt · {end / Math.Max(.001, u.Clock.Elapsed.TotalSeconds) / 1048576:F1} MiB/sn" +
-                    (u.Done ? " · Tamamlandı" : ""));
+                report?.Invoke($"{u.Name} · {end:N0}/{u.Size:N0} {L.T("bayt")} · {end / Math.Max(.001, u.Clock.Elapsed.TotalSeconds) / 1048576:F1} MiB/s" +
+                    (u.Done ? " · " + L.T("Tamamlandı") : ""));
                 return Results.Ok();
             }
             finally { u.Gate.Release(); }
@@ -88,9 +88,9 @@ internal static partial class BrowserTransfer
         {
             string name = WebUtility.HtmlEncode(Path.GetFileName(path));
             string image = ImageType(path) is null ? "" : $"<img loading='lazy' width='72' height='72' style='object-fit:cover' src='{route}/preview/{index}' alt=''>";
-            return $"<p><label><input type='checkbox' name='item' value='{index}'> {image} {name}</label> <a href='{route}/file/{index}'>İndir</a></p>";
+            return $"<p><label><input type='checkbox' name='item' value='{index}'> {image} {name}</label> <a href='{route}/file/{index}'>{L.T("İndir")}</a></p>";
         });
-        return $"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>iFerry</title><main style='font:18px system-ui;padding:16px'><h1>Dosya seçin</h1><form action='{route}' onsubmit='return !!this.querySelector(&quot;:checked&quot;)'>{string.Concat(list)}<button>Seçilenleri indir</button></form><p><a href='{route}'>Tümünü indir</a></p></main>";
+        return $"<!doctype html><html lang='{L.Code}'><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>iFerry</title><main style='font:18px system-ui;padding:16px'><h1>{L.T("Dosya seçin")}</h1><form action='{route}' onsubmit='return !!this.querySelector(&quot;:checked&quot;)'>{string.Concat(list)}<button>{L.T("Seçilenleri indir")}</button></form><p><a href='{route}'>{L.T("Tümünü indir")}</a></p></main></html>";
     }
 
     static string? ImageType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
@@ -112,12 +112,12 @@ internal static partial class BrowserTransfer
                 bytes += read;
                 if (clock.ElapsedMilliseconds - last >= 300)
                 {
-                    report?.Invoke($"{name} · {bytes:N0} bayt · {bytes / Math.Max(.001, clock.Elapsed.TotalSeconds) / 1048576:F1} MiB/sn");
+                    report?.Invoke($"{name} · {bytes:N0} {L.T("bayt")} · {bytes / Math.Max(.001, clock.Elapsed.TotalSeconds) / 1048576:F1} MiB/s");
                     last = clock.ElapsedMilliseconds;
                 }
             }
-            report?.Invoke($"{name} · {bytes:N0} bayt aktarıldı");
+            report?.Invoke($"{name} · {bytes:N0} {L.T("bayt")} · {L.T("Tamamlandı")}");
         }
-        catch { report?.Invoke($"{name} · Kesildi"); throw; }
+        catch { report?.Invoke($"{name} · {L.T("Kesildi")}"); throw; }
     }
 }

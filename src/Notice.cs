@@ -20,8 +20,8 @@ internal partial class TransferWindow
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         var style = (Style)FindResource(typeof(Button));
         if (action is not null)
-            actions.Children.Add(new Button { Content = "Vazgeç", IsCancel = true, Style = style, Margin = new Thickness(0, 0, 8, 0) });
-        var confirm = new Button { Content = action ?? "Tamam", IsDefault = true, Style = style };
+            actions.Children.Add(new Button { Content = L.T("Vazgeç"), IsCancel = true, Style = style, Margin = new Thickness(0, 0, 8, 0) });
+        var confirm = new Button { Content = action ?? L.T("Tamam"), IsDefault = true, Style = style };
         confirm.Click += (_, _) => dialog.DialogResult = true;
         actions.Children.Add(confirm);
         content.Children.Add(actions);

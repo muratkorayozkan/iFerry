@@ -31,6 +31,7 @@ internal partial class TransferWindow : Window
     public TransferWindow()
     {
         InitializeComponent();
+        ConfigureMenus();
         ConfigureTransferActions();
         ConfigureCenter();
         ConfigureAccessPoint();
@@ -59,11 +60,11 @@ internal partial class TransferWindow : Window
                     start.ArgumentList.Add(arg);
                 using var process = Process.Start(start)!;
                 await process.WaitForExitAsync();
-                ShowNotice(process.ExitCode == 0 ? "Aktarım hesabı hazır" : "Hesap ayarlanamadı",
-                    process.ExitCode == 0 ? $"{Environment.MachineName}\\iPhoneTransfer hesabıyla bağlanabilirsiniz." :
-                    "SMB ekranında önce paylaşımı yapılandırın ve yönetici onayı vererek tekrar deneyin.");
+                ShowNotice(process.ExitCode == 0 ? L.T("Aktarım hesabı hazır") : L.T("Hesap ayarlanamadı"),
+                    process.ExitCode == 0 ? L.T("{0} hesabıyla bağlanabilirsiniz.", $"{Environment.MachineName}\\iPhoneTransfer") :
+                    L.T("SMB ekranında önce paylaşımı yapılandırın ve yönetici onayı vererek tekrar deneyin."));
             }
-            catch (Exception ex) { ShowNotice("Hesap ayarlanamadı", ex.Message); }
+            catch (Exception ex) { ShowNotice(L.T("Hesap ayarlanamadı"), ex.Message); }
             finally { account.IsEnabled = true; }
         };
         open.Click += (_, _) => Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
@@ -97,32 +98,32 @@ internal partial class TransferWindow : Window
                 {
                     if (accessPoint is not null || centerServer is not null || !centerToggle.IsEnabled || browserServer is not null || downloadServer is not null || !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled)
                     {
-                        updateStatus.Text = "Güncellemeden önce aktarım oturumunu ve SMB kurulumunu tamamlayın.";
+                        updateStatus.Text = L.T("Güncellemeden önce aktarım oturumunu ve SMB kurulumunu tamamlayın.");
                         return;
                     }
-                    if (!ShowNotice("Güncelleme hazır", $"{pending.Tag} yüklensin ve iFerry yeniden başlatılsın mı?", "Güncelle")) return;
+                    if (!ShowNotice(L.T("Güncelleme hazır"), L.T("{0} yüklensin ve iFerry yeniden başlatılsın mı?", pending.Tag), L.T("Güncelle"))) return;
                     var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
                     var updater = Path.Combine(pending.Stage, "ApplyUpdate.ps1");
                     File.Copy(Path.Combine(AppContext.BaseDirectory, "Update-iFerry.ps1"), updater, true);
                     foreach (var arg in new[] { "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File", updater,
                         "-Target", Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), "-AppPid", Environment.ProcessId.ToString() })
                         start.ArgumentList.Add(arg);
-                    using var process = Process.Start(start) ?? throw new InvalidOperationException("Güncelleyici başlatılamadı.");
+                    using var process = Process.Start(start) ?? throw new InvalidOperationException(L.T("Güncelleyici başlatılamadı."));
                     installing = true;
                     Close();
                     return;
                 }
-                updateStatus.Text = "Güncellemeler denetleniyor…";
+                updateStatus.Text = L.T("Güncellemeler denetleniyor…");
                 pendingUpdate = await Updates.DownloadAsync();
                 if (!IsLoaded)
                 {
                     if (pendingUpdate is { } staged) Directory.Delete(staged.Stage, true);
                     return;
                 }
-                updateStatus.Text = pendingUpdate is { } ready ? $"{ready.Tag} kuruluma hazır." : $"iFerry {Updates.Current.ToString(3)} güncel.";
-                if (pendingUpdate is not null) update.Content = "Yeniden başlat ve güncelle";
+                updateStatus.Text = pendingUpdate is { } ready ? L.T("{0} kuruluma hazır.", ready.Tag) : L.T("iFerry {0} güncel.", Updates.Current.ToString(3));
+                if (pendingUpdate is not null) update.Content = L.T("Yeniden başlat ve güncelle");
             }
-            catch (Exception ex) { updateStatus.Text = manual ? ex.Message : "Güncelleme denetlenemedi."; }
+            catch (Exception ex) { updateStatus.Text = manual ? ex.Message : L.T("Güncelleme denetlenemedi."); }
             finally { update.IsEnabled = true; }
         }
     }
@@ -138,9 +139,9 @@ internal partial class TransferWindow : Window
                 await browserServer.DisposeAsync();
                 browserServer = null;
                 remember.IsEnabled = forget.IsEnabled = true;
-                browserSession.Content = "Oturumu başlat";
+                browserSession.Content = L.T("Oturumu başlat");
                 browserAddress.Visibility = browserQr.Visibility = Visibility.Collapsed;
-                browserStatus.Text = "Oturum kapatıldı.";
+                browserStatus.Text = L.T("Oturum kapatıldı.");
                 return;
             }
             var ip = TransferAddress();
@@ -148,13 +149,13 @@ internal partial class TransferWindow : Window
             var session = await BrowserTransfer.StartAsync(ip, folder, Report, ShowText, token);
             browserServer = session.Server;
             remember.IsEnabled = forget.IsEnabled = false;
-            browserSession.Content = "Oturumu kapat";
+            browserSession.Content = L.T("Oturumu kapat");
             browserAddress.Text = token is null || accessAddress is not null ? session.Address :
                 new UriBuilder(session.Address) { Host = Environment.MachineName + ".local" }.Uri.AbsoluteUri;
             browserAddress.Visibility = Visibility.Visible;
             browserQr.Source = MakeQr(browserAddress.Text);
             browserQr.Visibility = Visibility.Visible;
-            browserStatus.Text = "Oturum açık. Dosyalar iFerry klasörüne kaydedilir.";
+            browserStatus.Text = L.T("Oturum açık. Dosyalar iFerry klasörüne kaydedilir.");
         }
         catch (Exception ex) { browserStatus.Text = ex.Message; }
         finally { browserSession.IsEnabled = true; }
@@ -192,20 +193,20 @@ internal partial class TransferWindow : Window
         {
             if (downloadServer is not null)
             {
-                if (selection is not null) { sendStatus.Text = "Önce açık indirme oturumunu kapatın."; return; }
+                if (selection is not null) { sendStatus.Text = L.T("Önce açık indirme oturumunu kapatın."); return; }
                 await downloadServer.StopAsync();
                 await downloadServer.DisposeAsync();
                 downloadServer = null;
                 sendQr.Visibility = Visibility.Collapsed;
                 sendQr.Source = null;
                 listMode.Visibility = Visibility.Collapsed;
-                send.Content = "iPhone’a gönder";
-                sendStatus.Text = "İndirme oturumu kapatıldı.";
+                send.Content = L.T("iPhone’a gönder");
+                sendStatus.Text = L.T("İndirme oturumu kapatıldı.");
                 return;
             }
             if (selection is null)
             {
-                var picker = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "iPhone’a gönderilecek dosyaları seçin" };
+                var picker = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = L.T("iPhone’a gönderilecek dosyaları seçin") };
                 if (picker.ShowDialog(this) != true) return;
                 selection = picker.FileNames;
             }
@@ -213,13 +214,13 @@ internal partial class TransferWindow : Window
             var paths = selection;
             var session = await BrowserTransfer.StartDownloadAsync(ip, paths, Report);
             downloadServer = session.Server;
-            send.Content = "İndirme oturumunu kapat";
+            send.Content = L.T("İndirme oturumunu kapat");
             downloadAddress = session.Address;
             listMode.Visibility = Visibility.Visible;
             RefreshDownloadQr();
             sendQr.Visibility = Visibility.Visible;
-            var label = paths.Length == 1 ? Path.GetFileName(paths[0]) : $"{paths.Length} dosya (ZIP)";
-            sendStatus.Text = $"{label} hazır. İndirmek için bu QR kodunu iPhone kamerasıyla okutun.";
+            var label = paths.Length == 1 ? Path.GetFileName(paths[0]) : L.T("{0} dosya (ZIP)", paths.Length);
+            sendStatus.Text = L.T("{0} hazır. İndirmek için bu QR kodunu iPhone kamerasıyla okutun.", label);
         }
         catch (Exception ex) { sendStatus.Text = ex.Message; }
         finally { send.IsEnabled = true; }
@@ -236,15 +237,15 @@ internal partial class TransferWindow : Window
             var ip = Wifi()?.GetIPProperties().UnicastAddresses.FirstOrDefault(a => a.Address.AddressFamily == AddressFamily.InterNetwork)?.Address;
             address.Text = ip == null ? "" : $"smb://{ip}/iFerry";
             bool shared = Directory.Exists(@"\\localhost\iFerry");
-            status.Text = ip == null ? "iPhone’un kişisel erişim noktasına bağlanın." :
-                shared ? "SMB paylaşımı erişilebilir." : "SMB paylaşımına erişilemiyor.";
+            status.Text = ip == null ? L.T("iPhone’un kişisel erişim noktasına bağlanın.") :
+                shared ? L.T("SMB paylaşımı erişilebilir.") : L.T("SMB paylaşımına erişilemiyor.");
             open.IsEnabled = Directory.Exists(folder);
             files.Items.Clear();
             if (Directory.Exists(folder))
                 foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories)
                     .Where(file => !file.Name.EndsWith(".upload", StringComparison.OrdinalIgnoreCase))
                     .OrderByDescending(file => file.LastWriteTime))
-                    files.Items.Add(new IncomingFile(file.Name, file.FullName, file.Length.ToString("N0") + " bayt"));
+                    files.Items.Add(new IncomingFile(file.Name, file.FullName, file.Length.ToString("N0") + " " + L.T("bayt")));
         }
         catch (Exception ex) { status.Text = ex.Message; }
     }
@@ -255,7 +256,7 @@ internal partial class TransferWindow : Window
     {
         if (((FrameworkElement)sender).DataContext is not IncomingFile file) return;
         try { Process.Start(new ProcessStartInfo(file.FullPath) { UseShellExecute = true }); }
-        catch (Exception ex) { ShowNotice("Dosya açılamadı", ex.Message); }
+        catch (Exception ex) { ShowNotice(L.T("Dosya açılamadı"), ex.Message); }
     }
 
     async Task ConfigureAsync()
@@ -263,19 +264,19 @@ internal partial class TransferWindow : Window
         setup.IsEnabled = false;
         try
         {
-            var wifi = Wifi() ?? throw new InvalidOperationException("Önce iPhone’un kişisel erişim noktasına bağlanın.");
+            var wifi = Wifi() ?? throw new InvalidOperationException(L.T("Önce iPhone’un kişisel erişim noktasına bağlanın."));
             var gateway = wifi.GetIPProperties().GatewayAddresses.First(g => g.Address.AddressFamily == AddressFamily.InterNetwork).Address;
-            if (!ShowNotice("SMB paylaşımını yapılandır", $"iPhone’un erişim noktasına bağlıysanız devam edin. {gateway} adresine SMB erişimi açılacak.", "Yapılandır")) return;
+            if (!ShowNotice(L.T("SMB paylaşımını yapılandır"), L.T("iPhone’un erişim noktasına bağlıysanız devam edin. {0} adresine SMB erişimi açılacak.", gateway), L.T("Yapılandır"))) return;
             var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = true, Verb = "runas" };
             foreach (var arg in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(AppContext.BaseDirectory, "Configure-SmbShare.ps1"),
                 "-Account", WindowsIdentity.GetCurrent().Name, "-Folder", folder, "-PhoneAddress", gateway.ToString(), "-InterfaceAlias", wifi.Name })
                 start.ArgumentList.Add(arg);
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("Kurulum başlatılamadı.");
+            using var process = Process.Start(start) ?? throw new InvalidOperationException(L.T("Kurulum başlatılamadı."));
             await process.WaitForExitAsync();
-            if (process.ExitCode != 0) throw new InvalidOperationException($"Paylaşım kurulamadı (kod {process.ExitCode}).");
+            if (process.ExitCode != 0) throw new InvalidOperationException(L.T("Paylaşım kurulamadı (kod {0}).", process.ExitCode));
             RefreshState();
         }
-        catch (Exception ex) { ShowNotice("Paylaşım yapılandırılamadı", ex.Message); }
+        catch (Exception ex) { ShowNotice(L.T("Paylaşım yapılandırılamadı"), ex.Message); }
         finally { setup.IsEnabled = true; }
     }
 }

@@ -20,7 +20,7 @@ internal partial class TransferWindow
             if (browserServer is not null || downloadServer is not null || centerServer is not null ||
                 !browserSession.IsEnabled || !send.IsEnabled || !centerToggle.IsEnabled)
             {
-                accessStatus.Text = "Önce aktarım oturumlarını kapatın.";
+                accessStatus.Text = L.T("Önce aktarım oturumlarını kapatın.");
                 return;
             }
             if (accessPoint is not null) { await StopAccessPointAsync(); return; }
@@ -40,20 +40,20 @@ internal partial class TransferWindow
                     if (args.Status is WiFiDirectAdvertisementPublisherStatus.Aborted or WiFiDirectAdvertisementPublisherStatus.Stopped)
                     {
                         await StopAccessPointAsync();
-                        accessStatus.Text = $"Wi-Fi ağı durdu ({args.Error}). Windows Mobil etkin noktasını ve Wi-Fi sürücüsünü kontrol edin.";
+                        accessStatus.Text = L.T("Wi-Fi ağı durdu ({0}). Windows Mobil etkin noktasını ve Wi-Fi sürücüsünü kontrol edin.", args.Error);
                     }
                     else if (args.Status == WiFiDirectAdvertisementPublisherStatus.Started)
                     {
                         accessQr.Source = MakeQr($"WIFI:T:WPA;S:{name};P:{password};;");
                         accessQr.Visibility = Visibility.Visible;
                         accessCredentials.Text = $"{name}   ·   {password}";
-                        accessStatus.Text = "iPhone kamerasıyla Wi-Fi QR kodunu okutun ve ağa katılın.";
+                        accessStatus.Text = L.T("iPhone kamerasıyla Wi-Fi QR kodunu okutun ve ağa katılın.");
                     }
                 });
                 accessListener = new WiFiDirectConnectionListener();
                 accessListener.ConnectionRequested += AcceptAccessClient;
-                accessToggle.Content = "Geçici Wi-Fi ağını kapat";
-                accessStatus.Text = "Wi-Fi ağı açılıyor…";
+                accessToggle.Content = L.T("Geçici Wi-Fi ağını kapat");
+                accessStatus.Text = L.T("Wi-Fi ağı açılıyor…");
                 publisher.Start();
             }
             catch (Exception ex) { await StopAccessPointAsync(); accessStatus.Text = ex.Message; }
@@ -85,7 +85,7 @@ internal partial class TransferWindow
                 accessClients.Add(client);
                 client = null;
                 accessAddress = address;
-                accessStatus.Text = $"Cihaz bağlandı. Tarayıcıdan aktarım veya Aktarım Merkezi ile devam edin. IP {address}";
+                accessStatus.Text = L.T("Cihaz bağlandı. Tarayıcıdan aktarım veya Aktarım Merkezi ile devam edin. IP {0}", address);
             });
         }
         catch (Exception ex)
@@ -108,9 +108,9 @@ internal partial class TransferWindow
         accessQr.Source = null;
         accessQr.Visibility = Visibility.Collapsed;
         accessCredentials.Clear();
-        accessToggle.Content = "Geçici Wi-Fi ağı aç";
+        accessToggle.Content = L.T("Geçici Wi-Fi ağı aç");
         accessToggle.IsEnabled = false;
-        accessStatus.Text = "Geçici Wi-Fi ağı kapatılıyor…";
+        accessStatus.Text = L.T("Geçici Wi-Fi ağı kapatılıyor…");
         accessShutdown = Task.Run(() =>
         {
             try
@@ -119,16 +119,16 @@ internal partial class TransferWindow
             }
             finally { publisher?.Stop(); }
         });
-        try { await accessShutdown; accessStatus.Text = "Geçici Wi-Fi ağı kapatıldı."; }
-        catch (Exception ex) { accessStatus.Text = $"Geçici Wi-Fi ağı kapatılamadı. {ex.Message}"; }
+        try { await accessShutdown; accessStatus.Text = L.T("Geçici Wi-Fi ağı kapatıldı."); }
+        catch (Exception ex) { accessStatus.Text = L.T("Geçici Wi-Fi ağı kapatılamadı. {0}", ex.Message); }
         finally { accessShutdown = null; accessToggle.IsEnabled = true; }
     }
 
     IPAddress TransferAddress() => accessShutdown is not null
-        ? throw new InvalidOperationException("Geçici Wi-Fi ağı kapatılıyor.")
+        ? throw new InvalidOperationException(L.T("Geçici Wi-Fi ağı kapatılıyor."))
         : accessPoint is not null
-        ? accessAddress ?? throw new InvalidOperationException("Önce iPhone’u iFerry Wi-Fi ağına bağlayın.")
+        ? accessAddress ?? throw new InvalidOperationException(L.T("Önce iPhone’u iFerry Wi-Fi ağına bağlayın."))
         : Wifi()?.GetIPProperties().UnicastAddresses
             .FirstOrDefault(entry => entry.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)?.Address
-            ?? throw new InvalidOperationException("Geçici Wi-Fi ağı açın veya iPhone’un kişisel erişim noktasına bağlanın.");
+            ?? throw new InvalidOperationException(L.T("Geçici Wi-Fi ağı açın veya iPhone’un kişisel erişim noktasına bağlanın."));
 }

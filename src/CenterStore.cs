@@ -5,12 +5,12 @@ using System.Text.Json;
 internal sealed record CenterDevice(string Name, string Key, bool Organize = false);
 internal sealed record TransferEvent(DateTimeOffset Time, string Device, string File, string Status)
 {
-    public string Label => $"{Time.LocalDateTime:g} · {Device} · {File} · {Status}";
+    public string Label => $"{Time.LocalDateTime:g} · {Device} · {File} · {L.T(Status)}";
 }
 internal sealed record Outgoing(Guid Id, string Device, string Path, long Size, long Modified, string State, string? Copy = null)
 {
     public string Name => System.IO.Path.GetFileName(Path);
-    public string Label => $"{Name} · {Size:N0} bayt · {State}";
+    public string Label => $"{Name} · {Size:N0} {L.T("bayt")} · {L.T(State)}";
 }
 
 internal sealed class CenterStore : IDisposable

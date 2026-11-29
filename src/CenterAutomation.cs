@@ -20,8 +20,8 @@ internal partial class TransferWindow
         using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
             startupTray.IsChecked = key?.GetValue("iFerry") is string;
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("iFerry’yi aç", null, (_, _) => RestoreWindow());
-        menu.Items.Add("Çıkış", null, (_, _) => Close());
+        menu.Items.Add(L.T("iFerry’yi aç"), null, (_, _) => RestoreWindow());
+        menu.Items.Add(L.T("Çıkış"), null, (_, _) => Close());
         tray = new Forms.NotifyIcon
         {
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application,
@@ -43,7 +43,7 @@ internal partial class TransferWindow
             if (startupTray.IsChecked == true) key.SetValue("iFerry", $"\"{Environment.ProcessPath}\" --tray");
             else key.DeleteValue("iFerry", false);
         });
-        autoNetwork.Content = autoProfile is null ? "Bu Wi-Fi’de otomatik aç" : $"Otomatik açmayı kapat ({autoProfile})";
+        autoNetwork.Content = autoProfile is null ? L.T("Bu Wi-Fi’de otomatik aç") : L.T("Otomatik açmayı kapat ({0})", autoProfile);
         autoNetwork.Click += async (_, _) =>
         {
             try
@@ -52,14 +52,14 @@ internal partial class TransferWindow
                 {
                     File.Delete(networkFile);
                     autoProfile = null;
-                    autoNetwork.Content = "Bu Wi-Fi’de otomatik aç";
+                    autoNetwork.Content = L.T("Bu Wi-Fi’de otomatik aç");
                     return;
                 }
-                autoProfile = await NetworkProfile() ?? throw new IOException("Etkin Wi-Fi profili bulunamadı.");
+                autoProfile = await NetworkProfile() ?? throw new IOException(L.T("Etkin Wi-Fi profili bulunamadı."));
                 Directory.CreateDirectory(Path.GetDirectoryName(networkFile)!);
                 File.WriteAllText(networkFile, autoProfile);
                 autoPaused = false;
-                autoNetwork.Content = $"Otomatik açmayı kapat ({autoProfile})";
+                autoNetwork.Content = L.T("Otomatik açmayı kapat ({0})", autoProfile);
                 await CheckNetworkAsync();
             }
             catch (Exception ex) { diagnosis.Text = ex.Message; }
@@ -135,7 +135,7 @@ internal partial class TransferWindow
         if (history.FirstOrDefault() is { } current && current != lastNotice)
         {
             if (lastNotice is not null || !IsVisible)
-                tray?.ShowBalloonTip(3000, "iFerry", $"{current.File} · {current.Status}", Forms.ToolTipIcon.Info);
+                tray?.ShowBalloonTip(3000, "iFerry", $"{current.File} · {L.T(current.Status)}", Forms.ToolTipIcon.Info);
             lastNotice = current;
         }
         var filtered = history.Where(item => item.Label.Contains(historyFilter.Text, StringComparison.CurrentCultureIgnoreCase)).ToArray();

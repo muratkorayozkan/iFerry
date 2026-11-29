@@ -8,10 +8,11 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);obj-local/**</DefaultItemExcludes>
     <AssemblyName>iFerry</AssemblyName>
     <ApplicationIcon>iFerry.ico</ApplicationIcon>
-    <Version>0.4.2</Version>
+    <Version>0.4.3</Version>
   </PropertyGroup>
   <ItemGroup>
-    <Using Remove="System.Windows.Forms" /><Using Remove="System.Drawing" /><Resource Include="iFerry.ico" />
+    <Using Remove="System.Windows.Forms" /><Using Remove="System.Drawing" /><Resource Include="iFerry.ico;fonts/Kalam-Bold.ttf" />
+    <EmbeddedResource Include="fonts/OFL.txt" LogicalName="iFerry.Kalam-OFL.txt" />
     <EmbeddedResource Include="web/*" LogicalName="iFerry.%(Filename)%(Extension)" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Content Include="../Update-iFerry.ps1" Link="Update-iFerry.ps1" CopyToOutputDirectory="PreserveNewest" />
