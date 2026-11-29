@@ -30,6 +30,7 @@ function addFile(file){
         parts.push(hash);
         status.textContent=Math.min(offset+step,file.size).toLocaleString()+' / '+file.size.toLocaleString()+' bayt';
       }
+      status.textContent='Windows dosyayı doğruluyor ve kaydediyor…';
       await request('/finish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:file.name,size:file.size,parts})});
       status.textContent='Tamamlandı';
     }catch(e){status.textContent='Kesildi · '+e.message;retry.hidden=false;}

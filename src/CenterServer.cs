@@ -22,7 +22,7 @@ internal static partial class BrowserTransfer
         Directory.CreateDirectory(folder);
         var (app, _) = CreateSession(ip, port: port);
         const string route = "/{device}";
-        var finishing = new SemaphoreSlim(1);
+        var finishing = Enumerable.Range(0, 32).Select(_ => new SemaphoreSlim(1)).ToArray();
         var active = new ConcurrentDictionary<Guid, byte>();
         var page = Resource("center.html");
         var hashing = Resource("sha256.min.js");
@@ -55,6 +55,7 @@ internal static partial class BrowserTransfer
             {
                 try
                 {
+                    ctx.Response.ContentLength = q.Size;
                     store.State(id, "Aktarılıyor");
                     using var input = file.OpenRead();
                     await CopyTracked(input, output, q.Name, report, ctx.RequestAborted);
@@ -110,7 +111,8 @@ internal static partial class BrowserTransfer
             var dir = Path.Combine(store.Cache, device);
             Directory.CreateDirectory(dir);
             var receipt = Path.Combine(dir, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(m))) + ".receipt");
-            await finishing.WaitAsync(ct);
+            var finishLock = finishing[(uint)StringComparer.Ordinal.GetHashCode(receipt) % (uint)finishing.Length];
+            await finishLock.WaitAsync(ct);
             try
             {
                 // Persist the chosen name before the atomic move so a lost reply is safe to retry.
@@ -122,15 +124,21 @@ internal static partial class BrowserTransfer
                 }
                 try
                 {
-                    await using (var dest = File.Create(temp))
+                    await using (var dest = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None,
+                        1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
                     {
+                        var buffer = new byte[ChunkSize];
                         foreach (var hash in m.Parts)
                         {
                             var path = Part(device, hash);
                             if (!File.Exists(path)) return Results.Conflict();
-                            var bytes = await File.ReadAllBytesAsync(path, ct);
-                            if (bytes.Length != Math.Min(ChunkSize, m.Size - dest.Position) ||
-                                !hash.Equals(Convert.ToHexString(SHA256.HashData(bytes)), StringComparison.OrdinalIgnoreCase))
+                            await using var part = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+                                64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                            int length = (int)Math.Min(ChunkSize, m.Size - dest.Position);
+                            if (part.Length != length) return Results.Conflict();
+                            var bytes = buffer.AsMemory(0, length);
+                            await part.ReadExactlyAsync(bytes, ct);
+                            if (!hash.Equals(Convert.ToHexString(SHA256.HashData(bytes.Span)), StringComparison.OrdinalIgnoreCase))
                             { File.Delete(path); return Results.Conflict(); }
                             await dest.WriteAsync(bytes, ct);
                         }
@@ -148,7 +156,7 @@ internal static partial class BrowserTransfer
                 }
                 finally { File.Delete(temp); }
             }
-            finally { finishing.Release(); }
+            finally { finishLock.Release(); }
         });
         await ListenAsync(app, "");
         return app;

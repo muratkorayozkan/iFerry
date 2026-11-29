@@ -91,6 +91,7 @@ internal static partial class BrowserTransfer
             return Results.Stream(async output =>
             {
                 using var input = File.OpenRead(path);
+                context.Response.ContentLength = input.Length;
                 await CopyTracked(input, output, Path.GetFileName(path), report, context.RequestAborted);
             }, "application/octet-stream", Path.GetFileName(path));
         }
