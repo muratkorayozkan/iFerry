@@ -42,7 +42,7 @@ internal partial class TransferWindow
         try
         {
             L.Save(code);
-            Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true });
+            Program.RestartRequested = true;
             Close();
         }
         catch (Exception ex)

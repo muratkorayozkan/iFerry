@@ -30,7 +30,11 @@ internal partial class TransferWindow
             Visible = true
         };
         tray.DoubleClick += (_, _) => RestoreWindow();
-        StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized) Hide();
+            else visibleWindowState = WindowState;
+        };
         Closed += (_, _) => { tray.Dispose(); menu.Dispose(); };
         Loaded += async (_, _) =>
         {
@@ -72,10 +76,12 @@ internal partial class TransferWindow
         timer.Tick += async (_, _) => await CheckNetworkAsync();
     }
 
+    WindowState visibleWindowState = WindowState.Maximized;
+
     void RestoreWindow()
     {
         Show();
-        WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = visibleWindowState;
         Activate();
     }
 

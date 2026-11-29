@@ -10,18 +10,25 @@ internal partial class TransferWindow
 {
     CenterStore? center;
     WebApplication? centerServer;
-    CancellationTokenSource? centerLifetime;
-    Task? pipeTask;
+
+
     DateTime nextSweep;
     string storage = "";
     bool closingCenter;
     static readonly string ClosedText = L.T("Merkez kapalı. Windows’u iPhone’un erişim noktasına bağlayıp merkezi açın.");
-    static string PipeName => "iFerry-Center-" + WindowsIdentity.GetCurrent().User!.Value;
+    internal static string PipeName => "iFerry-Center-" + WindowsIdentity.GetCurrent().User!.Value + "-" + System.Diagnostics.Process.GetCurrentProcess().SessionId;
 
     void ConfigureCenter()
     {
         diagnosis.Text = ClosedText;
         ConfigureAutomation();
+        var centerLifetime = new CancellationTokenSource();
+        Loaded += (_, _) => _ = ListenExplorer(centerLifetime.Token);
+        Closed += (_, _) =>
+        {
+            centerLifetime.Cancel();
+            centerLifetime.Dispose();
+        };
         centerToggle.Click += async (_, _) => { autoPaused = centerServer is not null; await SetCenterAsync(centerServer is null); };
         Closing += async (_, args) =>
         {
@@ -76,8 +83,6 @@ internal partial class TransferWindow
                 var ip = TransferAddress();
                 center = new CenterStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iFerry", "center"));
                 centerServer = await BrowserTransfer.StartCenterAsync(ip, center, folder, Report, ShowText);
-                centerLifetime = new CancellationTokenSource();
-                pipeTask = ListenExplorer(centerLifetime.Token);
                 centerControls.IsEnabled = true;
                 centerToggle.Content = L.T("Merkezi kapat");
                 ReloadPhones();
@@ -127,9 +132,6 @@ internal partial class TransferWindow
     }
     async Task StopCenter()
     {
-        centerLifetime?.Cancel();
-        if (pipeTask is not null) await pipeTask;
-        centerLifetime?.Dispose(); centerLifetime = null; pipeTask = null;
         if (centerServer is not null)
         {
             await centerServer.StopAsync();
@@ -143,12 +145,12 @@ internal partial class TransferWindow
     }
 
     // Explorer launches a new process. Forward its selection to the active center.
-    static async Task<bool> ForwardToCenter(string[] paths)
+    internal static async Task<bool> ForwardToCenter(string[] paths)
     {
         using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         try
         {
-            await pipe.ConnectAsync(250);
+            await pipe.ConnectAsync(5000);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             using (var writer = new StreamWriter(pipe, leaveOpen: true))
             {
@@ -175,11 +177,11 @@ internal partial class TransferWindow
                 timeout.CancelAfter(TimeSpan.FromSeconds(5));
                 using var reader = new StreamReader(pipe, leaveOpen: true);
                 var paths = JsonSerializer.Deserialize<string[]>(await reader.ReadLineAsync(timeout.Token) ?? "null");
-                bool accepted = paths is { Length: > 0 } && phone.SelectedItem is CenterDevice;
+                bool accepted = paths is not null;
                 if (accepted)
                 {
-                    center!.Enqueue(((CenterDevice)phone.SelectedItem).Key, paths!, keepCopy.IsChecked == true);
-                    centerTab.IsChecked = true; RefreshCenter(); Activate();
+                    RestoreWindow();
+                    if (paths!.Length > 0) await SendSelectionAsync(paths);
                 }
                 using var writer = new StreamWriter(pipe);
                 await writer.WriteLineAsync(accepted ? "OK" : "NO");

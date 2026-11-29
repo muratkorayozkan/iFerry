@@ -11,11 +11,29 @@ using System.Security.Principal;
 
 internal static class Program
 {
+    internal static bool RestartRequested { get; set; }
+
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
-        var app = new Application();
-        app.Run(new TransferWindow());
+        var paths = args.Where(arg => arg != "--tray").ToArray();
+        using (var instance = new Mutex(true, @"Local\" + TransferWindow.PipeName, out var first))
+        {
+            if (!first)
+            {
+                if (paths.Length > 0 || !args.Contains("--tray"))
+                    TransferWindow.ForwardToCenter(paths).GetAwaiter().GetResult();
+                return;
+            }
+            try
+            {
+                var app = new Application();
+                app.Run(new TransferWindow());
+            }
+            finally { instance.ReleaseMutex(); }
+        }
+        if (RestartRequested)
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true });
     }
 }
 
@@ -78,7 +96,6 @@ internal partial class TransferWindow : Window
             var args = Environment.GetCommandLineArgs().Skip(1).Where(arg => arg != "--tray").ToArray();
             if (args.Length > 0)
             {
-                if (await ForwardToCenter(args)) { Close(); return; }
                 await SendSelectionAsync(args);
             }
             await HandleUpdate(false);
