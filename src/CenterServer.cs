@@ -1,0 +1,155 @@
+using System.Collections.Concurrent;
+using System.IO;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+
+internal static partial class BrowserTransfer
+{
+    internal sealed record Manifest(string Name, long Size, string[] Parts);
+    static string Resource(string name)
+    {
+        using var stream = typeof(BrowserTransfer).Assembly.GetManifestResourceStream("iFerry." + name)!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+    static bool Digest(string value) => value.Length == 64 && value.All(Uri.IsHexDigit);
+    internal static async Task<WebApplication> StartCenterAsync(IPAddress ip, CenterStore store, string folder,
+        Action<string>? report = null, Action<string>? receiveText = null, int port = 47330)
+    {
+        Directory.CreateDirectory(folder);
+        var (app, _) = CreateSession(ip, port: port);
+        const string route = "/{device}";
+        var finishing = new SemaphoreSlim(1);
+        var active = new ConcurrentDictionary<Guid, byte>();
+        var page = Resource("center.html");
+        var hashing = Resource("sha256.min.js");
+        var license = Resource("SHA256-LICENSE.txt");
+        app.Use(async (context, next) =>
+        {
+            var key = context.Request.Path.Value?.Split('/').ElementAtOrDefault(1);
+            if (key is null || store.Access(key) is not { } access) { context.Response.StatusCode = 404; return; }
+            using var revoke = access.Register(context.Abort);
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            await next();
+        });
+        ConfigureUpload(app, route, folder, report, receiveText, page);
+        app.MapGet(route + "/hash.js", () => Results.Text(hashing, "application/javascript"));
+        app.MapGet(route + "/license", () => Results.Text(license));
+        app.MapGet(route + "/outbox", (string device) => Results.Json(store.Items(device)
+            .Where(q => q.State != "Tamamlandı").ToDictionary(q => $"{q.Name} · {q.Id:N}", q => q.Id)));
+        app.MapGet(route + "/file/{id:guid}", (string device, Guid id, HttpContext ctx) =>
+        {
+            var q = store.Items(device).FirstOrDefault(item => item.Id == id);
+            if (q is null) return Results.NotFound();
+            var file = new FileInfo(q.Path);
+            if (!file.Exists || file.Length != q.Size || file.LastWriteTimeUtc.Ticks != q.Modified)
+            { store.State(id, "Kaynak değişti"); return Results.Conflict(); }
+            if (!active.TryAdd(id, 0)) return Results.Conflict();
+            return Results.Stream(async output =>
+            {
+                try
+                {
+                    store.State(id, "Aktarılıyor");
+                    using var input = File.OpenRead(q.Path);
+                    await CopyTracked(input, output, q.Name, report, ctx.RequestAborted);
+                    store.State(id, "Gönderildi");
+                }
+                catch { store.State(id, "Yeniden dene"); throw; }
+                finally { active.TryRemove(id, out _); }
+            }, "application/octet-stream", q.Name);
+        });
+        app.MapPost(route + "/saved/{id:guid}", (string device, Guid id) =>
+        {
+            var item = store.Items(device).FirstOrDefault(q => q.Id == id);
+            if (item is null) return Results.NotFound();
+            if (item.State is not ("Gönderildi" or "Tamamlandı")) return Results.Conflict();
+            store.State(id, "Tamamlandı");
+            return Results.Ok();
+        });
+        string Part(string device, string hash) => Path.Combine(store.Cache, device, hash.ToUpperInvariant() + ".part");
+        app.MapGet(route + "/has/{hash}", (string device, string hash) =>
+        {
+            if (!Digest(hash)) return Results.BadRequest();
+            var path = Part(device, hash);
+            if (!File.Exists(path)) return Results.Text("0");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            return Results.Text("1");
+        });
+        app.MapPost(route + "/parts/{hash}", async (string device, string hash, HttpRequest request, CancellationToken ct) =>
+        {
+            if (!Digest(hash) || request.ContentLength is null or <= 0 or > ChunkSize) return Results.BadRequest();
+            var bytes = new byte[(int)request.ContentLength.Value];
+            await request.Body.ReadExactlyAsync(bytes, ct);
+            if (!hash.Equals(Convert.ToHexString(SHA256.HashData(bytes)), StringComparison.OrdinalIgnoreCase)) return Results.BadRequest();
+            var path = Part(device, hash);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(temp, bytes, ct);
+                File.Move(temp, path, true);
+            }
+            finally { File.Delete(temp); }
+            return Results.Ok();
+        });
+        app.MapPost(route + "/finish", async (string device, HttpRequest req, CancellationToken ct) =>
+        {
+            if (req.ContentLength > 8_000_000) return Results.BadRequest();
+            var limit = req.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+            if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = 8_000_000;
+            var m = await req.ReadFromJsonAsync<Manifest>(ct);
+            if (m?.Name is null || m.Parts is null || m.Size < 0 || m.Name.Length is 0 or > 200 ||
+                m.Name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || m.Name.TrimEnd(' ', '.') != m.Name ||
+                m.Parts.LongLength != (m.Size == 0 ? 0 : 1 + (m.Size - 1) / ChunkSize) || m.Parts.Any(h => h is null || !Digest(h))) return Results.BadRequest();
+            var dir = Path.Combine(store.Cache, device);
+            Directory.CreateDirectory(dir);
+            var receipt = Path.Combine(dir, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(m))) + ".receipt");
+            await finishing.WaitAsync(ct);
+            try
+            {
+                // Persist the chosen name before the atomic move so a lost reply is safe to retry.
+                var temp = Path.Combine(folder, Path.GetFileNameWithoutExtension(receipt) + device + ".upload");
+                if (File.Exists(receipt))
+                {
+                    var previous = await File.ReadAllTextAsync(receipt, ct);
+                    if (File.Exists(Path.Combine(folder, previous))) return Results.Text(previous);
+                }
+                try
+                {
+                    await using (var dest = File.Create(temp))
+                    {
+                        foreach (var hash in m.Parts)
+                        {
+                            var path = Part(device, hash);
+                            if (!File.Exists(path)) return Results.Conflict();
+                            var bytes = await File.ReadAllBytesAsync(path, ct);
+                            if (bytes.Length != Math.Min(ChunkSize, m.Size - dest.Position) ||
+                                !hash.Equals(Convert.ToHexString(SHA256.HashData(bytes)), StringComparison.OrdinalIgnoreCase))
+                            { File.Delete(path); return Results.Conflict(); }
+                            await dest.WriteAsync(bytes, ct);
+                        }
+                    }
+                    for (int n = 0; ; n++)
+                    {
+                        string name = n == 0 ? m.Name : $"{Path.GetFileNameWithoutExtension(m.Name)} ({n}){Path.GetExtension(m.Name)}";
+                        var target = Path.Combine(folder, name);
+                        if (File.Exists(target)) continue;
+                        await File.WriteAllTextAsync(receipt + ".tmp", name, ct);
+                        File.Move(receipt + ".tmp", receipt, true);
+                        try { File.Move(temp, target); report?.Invoke($"{name} · Tamamlandı"); return Results.Text(name); }
+                        catch (IOException) when (File.Exists(target)) { File.Delete(receipt); }
+                    }
+                }
+                finally { File.Delete(temp); }
+            }
+            finally { finishing.Release(); }
+        });
+        await ListenAsync(app, "");
+        return app;
+    }
+}

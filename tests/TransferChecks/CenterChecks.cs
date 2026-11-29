@@ -1,0 +1,78 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Builder;
+
+internal static class CenterChecks
+{
+    internal static async Task Run(string folder)
+    {
+        using var http = new HttpClient();
+        string root = Path.Combine(folder, "settings"), inbox = Path.Combine(folder, "received");
+        CenterDevice first, second;
+        var chunk = new byte[4 * 1024 * 1024];
+        RandomNumberGenerator.Fill(chunk);
+        var hash = Convert.ToHexString(SHA256.HashData(chunk));
+        var final = new byte[] { 1, 2, 3 };
+        var finalHash = Convert.ToHexString(SHA256.HashData(final));
+        Guid queued;
+        using (var db = new CenterStore(root))
+        {
+            first = db.Add("Phone A"); second = db.Add("Phone B");
+            var app = await BrowserTransfer.StartCenterAsync(IPAddress.Loopback, db, inbox, port: 0);
+            try
+            {
+                var url = app.Urls.Single() + "/" + first.Key;
+                var phoneB = app.Urls.Single() + "/" + second.Key;
+                Require((await http.GetStringAsync(url)).Contains("Aktarım Merkezi"), "page");
+                Require((await http.GetStringAsync(url + "/hash.js")).Contains("sha256"), "hash script");
+                using var input = new StringContent("selected");
+                using var form = new MultipartFormDataContent();
+                form.Add(input, "files", "selected.txt");
+                (await http.PostAsync(url, form)).EnsureSuccessStatusCode();
+                db.Enqueue(first.Key, [Path.Combine(inbox, "selected.txt")]);
+                queued = db.Items(first.Key).Single().Id;
+                Require(await http.GetStringAsync(phoneB + "/outbox") == "{}", "isolated queue");
+                Require((await http.GetAsync(phoneB + "/file/" + queued)).StatusCode == HttpStatusCode.NotFound, "isolated file");
+                (await http.PostAsync(url + "/parts/" + hash, new ByteArrayContent(chunk))).EnsureSuccessStatusCode();
+                Require(await http.GetStringAsync(phoneB + "/has/" + hash) == "0", "isolated partial");
+            }
+            finally { await app.StopAsync(); await app.DisposeAsync(); }
+        }
+        using (var db = new CenterStore(root))
+        {
+            var app = await BrowserTransfer.StartCenterAsync(IPAddress.Loopback, db, inbox, port: 0);
+            try
+            {
+                var url = app.Urls.Single() + "/" + first.Key;
+                var phoneB = app.Urls.Single() + "/" + second.Key;
+                Require(await http.GetStringAsync(url + "/has/" + hash) == "1", "restart resume");
+                Require((await http.PostAsync(url + "/parts/" + finalHash, new ByteArrayContent([0]))).StatusCode == HttpStatusCode.BadRequest, "hash rejection");
+                (await http.PostAsync(url + "/parts/" + finalHash, new ByteArrayContent(final))).EnsureSuccessStatusCode();
+                var parts = Enumerable.Repeat(hash, 256).Append(finalHash).ToArray();
+                var manifest = new { name = "recovered.bin", size = (long)chunk.Length * 256 + 3, parts };
+                (await http.PostAsJsonAsync(url + "/finish", manifest)).EnsureSuccessStatusCode();
+                (await http.PostAsJsonAsync(url + "/finish", manifest)).EnsureSuccessStatusCode();
+                Require(Directory.GetFiles(inbox, "recovered*").Length == 1, "idempotent finish");
+                using var expected = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                for (int i = 0; i < 256; i++) expected.AppendData(chunk);
+                expected.AppendData(final);
+                using var result = File.OpenRead(Path.Combine(inbox, "recovered.bin"));
+                Require(SHA256.HashData(result).SequenceEqual(expected.GetHashAndReset()), "resumed bytes");
+                Require((await http.GetStringAsync(url + "/outbox")).Contains(queued.ToString()), "persistent queue");
+                Require(await http.GetStringAsync(url + "/file/" + queued) == "selected", "download");
+                (await http.PostAsync(url + "/saved/" + queued, null)).EnsureSuccessStatusCode();
+                Require(await http.GetStringAsync(url + "/outbox") == "{}", "save confirmation");
+                db.State(queued, "Bekliyor");
+                Require((await http.GetStringAsync(url + "/outbox")).Contains(queued.ToString()), "individual retry");
+                db.Revoke(first.Key);
+                Require((await http.GetAsync(url)).StatusCode == HttpStatusCode.NotFound, "revoked device");
+                Require((await http.GetAsync(phoneB)).IsSuccessStatusCode, "other device remains");
+            }
+            finally { await app.StopAsync(); await app.DisposeAsync(); }
+        }
+        Console.WriteLine("PASS center: separate devices, restart, persistent outbox, selective retry, verified 1 GiB+ recovery, revocation");
+    }
+    static void Require(bool ok, string label) { if (!ok) throw new Exception(label); }
+}

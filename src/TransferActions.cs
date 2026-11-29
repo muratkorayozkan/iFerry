@@ -70,6 +70,12 @@ internal partial class TransferWindow
 
     async Task SendSelectionAsync(string[] paths)
     {
+        if (centerServer is not null && phone.SelectedItem is CenterDevice target)
+        {
+            centerTab.IsChecked = true;
+            QueuePaths(target, paths);
+            return;
+        }
         browser.IsChecked = true;
         if (!send.IsEnabled) return;
         if (paths.Length == 0 || paths.Any(path => !File.Exists(path)))

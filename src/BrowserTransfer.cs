@@ -22,13 +22,13 @@ internal static partial class BrowserTransfer
         return await ListenAsync(server, route);
     }
 
-    static (WebApplication, string) CreateSession(IPAddress ip, string? pairing = null)
+    static (WebApplication, string) CreateSession(IPAddress ip, string? pairing = null, int? port = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options =>
         {
-            options.Listen(ip, pairing is null ? 0 : 47329);
+            options.Listen(ip, port ?? (pairing is null ? 0 : 47329));
             options.Limits.MaxRequestBodySize = Limit;
         });
         var server = builder.Build();
@@ -36,12 +36,12 @@ internal static partial class BrowserTransfer
         return (server, route);
     }
 
-    static void ConfigureUpload(WebApplication server, string route, string folder, Action<string>? report, Action<string>? receiveText)
+    static void ConfigureUpload(WebApplication server, string route, string folder, Action<string>? report, Action<string>? receiveText, string page = Page)
     {
         server.MapGet(route, (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Content(Page, "text/html; charset=utf-8");
+            return Results.Content(page, "text/html; charset=utf-8");
         });
         server.MapPost(route, async (HttpRequest request, CancellationToken cancellation) =>
         {

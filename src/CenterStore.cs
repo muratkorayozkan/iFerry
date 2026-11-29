@@ -1,0 +1,117 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+internal sealed record CenterDevice(string Name, string Key);
+internal sealed record Outgoing(Guid Id, string Device, string Path, long Size, long Modified, string State)
+{
+    public string Name => System.IO.Path.GetFileName(Path);
+    public string Label => $"{Name} · {Size:N0} bayt · {State}";
+}
+
+internal sealed class CenterStore : IDisposable
+{
+    public const int KeepDays = 7;
+    readonly FileStream owner;
+    readonly object gate = new();
+    readonly string root;
+    readonly List<CenterDevice> devices;
+    readonly List<Outgoing> queue;
+    readonly Dictionary<string, CancellationTokenSource> lifetimes = [];
+    public string Cache => Path.Combine(root, "parts");
+    public CenterStore(string root)
+    {
+        this.root = root;
+        Directory.CreateDirectory(Cache);
+        owner = new FileStream(Path.Combine(root, "active.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+        try
+        {
+            devices = Load<CenterDevice>("devices");
+            foreach (var device in devices) lifetimes.Add(device.Key, new());
+            queue = Load<Outgoing>("queue");
+            for (int i = 0; i < queue.Count; i++)
+                if (queue[i].State == "Aktarılıyor") queue[i] = queue[i] with { State = "Yeniden dene" };
+            Sweep();
+        }
+        catch { owner.Dispose(); throw; }
+    }
+    List<T> Load<T>(string name)
+    {
+        var path = Path.Combine(root, name + ".json");
+        return File.Exists(path) ? JsonSerializer.Deserialize<List<T>>(File.ReadAllBytes(path))! : [];
+    }
+    void Save<T>(string name, List<T> list)
+    {
+        var path = Path.Combine(root, name + ".json");
+        File.WriteAllBytes(path + ".tmp", JsonSerializer.SerializeToUtf8Bytes(list));
+        File.Move(path + ".tmp", path, true);
+    }
+    public void Sweep()
+    {
+        foreach (var file in new DirectoryInfo(Cache).EnumerateFiles("*", SearchOption.AllDirectories))
+            if (file.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-KeepDays))
+                try { file.Delete(); } catch (IOException) { }
+    }
+    public CenterDevice[] Devices { get { lock (gate) return devices.ToArray(); } }
+    public CenterDevice Add(string name)
+    {
+        lock (gate)
+        {
+            name = name.Trim();
+            if (name.Length is 0 or > 60 || devices.Any(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException("Cihaza benzersiz bir ad verin.");
+            var device = new CenterDevice(name, Convert.ToHexString(RandomNumberGenerator.GetBytes(24)));
+            Save("devices", devices.Append(device).ToList());
+            devices.Add(device);
+            lifetimes.Add(device.Key, new());
+            return device;
+        }
+    }
+    public void Revoke(string key)
+    {
+        lock (gate)
+        {
+            Save("devices", devices.Where(d => d.Key != key).ToList());
+            devices.RemoveAll(d => d.Key == key);
+            if (lifetimes.Remove(key, out var lifetime)) { lifetime.Cancel(); lifetime.Dispose(); }
+            Save("queue", queue.Where(q => q.Device != key).ToList());
+            queue.RemoveAll(q => q.Device == key);
+        }
+    }
+    public Outgoing[] Items(string key) { lock (gate) return queue.Where(q => q.Device == key).ToArray(); }
+    public void Enqueue(string key, IEnumerable<string> paths)
+    {
+        lock (gate)
+        {
+            if (!devices.Any(d => d.Key == key)) throw new InvalidOperationException();
+            var pending = paths.Select(p =>
+            {
+                var f = new FileInfo(p);
+                return new Outgoing(Guid.NewGuid(), key, f.FullName, f.Length, f.LastWriteTimeUtc.Ticks, "Bekliyor");
+            }).ToList();
+            Save("queue", queue.Concat(pending).ToList());
+            queue.AddRange(pending);
+        }
+    }
+    public void State(Guid id, string state)
+    {
+        lock (gate)
+        {
+            int i = queue.FindIndex(q => q.Id == id);
+            if (i < 0 || queue[i].State == state) return;
+            var revised = queue.ToList();
+            revised[i] = queue[i] with { State = state };
+            Save("queue", revised);
+            queue[i] = revised[i];
+        }
+    }
+    public CancellationToken? Access(string key)
+    {
+        lock (gate) return lifetimes.TryGetValue(key, out var lifetime) ? lifetime.Token : null;
+    }
+    public void Dispose()
+    {
+        foreach (var lifetime in lifetimes.Values) lifetime.Dispose();
+        owner.Dispose();
+    }
+}

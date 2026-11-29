@@ -32,7 +32,8 @@ internal partial class TransferWindow : Window
     {
         InitializeComponent();
         ConfigureTransferActions();
-        foreach (var tab in new[] { browser, shortcut, smb, airdrop })
+        ConfigureCenter();
+        foreach (var tab in new[] { browser, shortcut, smb, centerTab, airdrop })
             tab.Checked += (_, _) => AnimateMethodPanel();
         foreach (var button in new[] { send, browserSession, setup, account, update, open })
         {
@@ -73,7 +74,11 @@ internal partial class TransferWindow : Window
             RefreshState();
             timer.Start();
             var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
-            if (args.Length > 0) await SendSelectionAsync(args);
+            if (args.Length > 0)
+            {
+                if (await ForwardToCenter(args)) { Close(); return; }
+                await SendSelectionAsync(args);
+            }
             await HandleUpdate(false);
         };
         Closed += (_, _) =>
@@ -89,7 +94,7 @@ internal partial class TransferWindow : Window
             {
                 if (pendingUpdate is { } pending)
                 {
-                    if (browserServer is not null || downloadServer is not null || !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled)
+                    if (centerServer is not null || !centerToggle.IsEnabled || browserServer is not null || downloadServer is not null || !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled)
                     {
                         updateStatus.Text = "Güncellemeden önce aktarım oturumunu ve SMB kurulumunu tamamlayın.";
                         return;

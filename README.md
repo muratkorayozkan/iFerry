@@ -1,32 +1,42 @@
 # iFerry
 
-[Türkçe](#türkçe) · [English](#english) · [Windows download](https://github.com/muratkorayozkan/iFerry/releases/latest)
+[Türkçe](#türkçe) · [English](#english) · [Windows x64 download](https://github.com/muratkorayozkan/iFerry/releases/latest)
 
-![iFerry Windows desktop interface showing browser transfer, AirDrop, SMB and received files](docs/images/iferry-interface.png)
+![iFerry 0.2.0 on Windows with the Transfer Center selected, device pairing controls, Shortcut setup and outbox](docs/images/iferry-interface.png)
 
 ## Türkçe
 
-iFerry, iPhone’dan Windows’a Wi-Fi üzerinden dosya göndermek için bir WPF uygulamasıdır. Windows x64 ZIP paketini çıkarıp `iFerry.exe` dosyasını açın. .NET 10 Desktop Runtime ve ASP.NET Core Runtime gerekir.
+iFerry, iPhone ve Windows arasında Wi-Fi üzerinden iki yönlü dosya aktarımı sağlar. Windows’u iPhone’un Kişisel Erişim Noktası’na bağlayarak kullanabilirsiniz. Telefonda Safari, Kestirmeler veya Dosyalar yeterlidir.
 
-- **Tarayıcıdan aktarım** — Windows’u iPhone’un kişisel erişim noktasına bağlayın. iFerry’de oturumu başlatın, QR kodu iPhone kamerasıyla okutun ve Safari’den dosyaları gönderin. Geçici yerel HTTP bağlantısı oturum kapanana kadar geçerlidir.
-- **SMB** — iFerry’de **Paylaşımı yapılandır** ve **Aktarım hesabı oluştur** düğmelerini kullanın. İlk kurulum Windows yönetici onayı ister. iPhone’da **Dosyalar → Göz At → Sunucuya Bağlan** yoluyla uygulamadaki adresi ve aktarım hesabını kullanın.
-- **AirDrop** — Geliştirme aşamasında. [Teknik durum ve kabul ölçütleri](docs/airdrop.md)
+1. Windows x64 ZIP paketini yazılabilir bir klasöre çıkarın. .NET 10 Desktop Runtime ve ASP.NET Core Runtime kurulu olmalıdır. `iFerry.exe` dosyasını açın.
+2. **Aktarım Merkezi → Merkezi aç** yolunu izleyin. Telefonunuza bir ad verip **Cihaz ekle** düğmesine basın. iPhone’da QR kodunu okutarak Safari’de cihaz sayfasını açın.
+3. Windows’a göndermek için telefonda dosyaları seçin. iPhone’a göndermek için Windows’ta hedef telefonu seçip dosyaları pencereye bırakın. Telefonda **Windows’tan al → Listeyi yenile** ile giden kutusunu açın.
 
-Dosyalar **Belgeler → iFerry** klasörüne kaydedilir. Dosya adına tıklayarak Windows’un varsayılan uygulamasında açabilirsiniz.
+Her cihazın kendi adresi ve kalıcı giden kutusu vardır. Bir dosyayı tek başına tekrar kuyruğa alabilir, bir cihazın erişimini kaldırabilirsiniz. Büyük bir yükleme kesilirse merkezi tekrar açıp aynı cihaz sayfasında aynı dosyayı seçin. Merkez, SHA-256 ile doğruladığı parçaları yedi gün saklar ve eksik parçaları ister.
 
-iFerry, açılışta herkese açık GitHub Releases kaynağını denetler. Yeni kararlı sürümü arka planda indirip doğrular. Kurulumu **Yeniden başlat ve güncelle** ile onaylayabilirsiniz. Uygulama klasörü yazılabilir olmalıdır.
+- **Kestirmeler.** Merkezdeki **İlk kurulum** yönergesiyle tek bir iFerry kestirmesi oluşturun. Paylaş menüsünden dosya, metin veya bağlantı gönderin. Ana ekrandan çalıştırdığınızda bilgisayardan bir dosya seçip kaydedin.
+- **Geçici aktarım.** Tarayıcıdan aktarım sekmesinde tek seferlik QR oturumu açabilirsiniz. Windows’tan gönderirken iPhone’da tek dosya seçebilir veya birkaçını ZIP olarak indirebilirsiniz.
+- **SMB.** Paylaşımı ve aktarım hesabını Windows’ta yönetici onayıyla yapılandırın. iPhone’da **Dosyalar → Göz At → Sunucuya Bağlan** yolunu izleyin.
+- **AirDrop.** Yerel AirDrop desteği geliştirme aşamasındadır. [Teknik durum](docs/airdrop.md)
+
+Gelen dosyalar **Belgeler → iFerry** klasöründedir. Listede dosya adına tıklayarak açabilirsiniz. Uygulama GitHub Releases üzerinden güncellemeleri denetler. Yeni sürümü **Yeniden başlat ve güncelle** ile kurabilirsiniz.
 
 ## English
 
-iFerry is a WPF app for sending files from an iPhone to Windows over Wi-Fi. Extract the Windows x64 ZIP and open `iFerry.exe`. The app requires .NET 10 Desktop Runtime and ASP.NET Core Runtime.
+iFerry transfers files in both directions between iPhone and Windows over Wi-Fi. Connect Windows to the iPhone’s Personal Hotspot and use Safari, Shortcuts or Files on the phone.
 
-- **Browser transfer** — Connect Windows to your iPhone’s Personal Hotspot. Start a session in iFerry, scan the QR code with the iPhone camera, and send files from Safari. The temporary local HTTP link is valid while the session is open.
-- **SMB** — Configure the share and set up the transfer account in iFerry. Initial setup requires Windows administrator approval. On the iPhone, go to **Files → Browse → Connect to Server** and use the address and transfer account shown in the app.
-- **AirDrop** — In development. [Technical status and acceptance criteria](docs/airdrop.md)
+1. Extract the Windows x64 ZIP into a writable folder. Install the .NET 10 Desktop Runtime and ASP.NET Core Runtime, then open `iFerry.exe`.
+2. Choose **Aktarım Merkezi → Merkezi aç** (Transfer Center → Open). Name your phone, click **Cihaz ekle** (Add device), and scan the QR code to open its page in Safari.
+3. Choose files on the phone to upload them to Windows. To send in the other direction, select the phone on Windows and drop files onto the window. On the phone, choose **Windows’tan al → Listeyi yenile** to refresh the outbox.
 
-Received files appear in **Documents → iFerry**. Click a file to open it in its default Windows application.
+Each device has its own address and persistent outbox. Requeue individual files or revoke access for one device. If a large upload is interrupted, reopen the center and select the same file on the same device page. The center keeps verified chunks for seven days, checks their SHA-256 hashes and requests missing chunks.
 
-iFerry checks public GitHub Releases at startup. It downloads and verifies new stable versions in the background. Approve installation with **Restart and update**. The app directory must be writable.
+- **Shortcuts.** Follow the setup guide in the center to create a single iFerry shortcut. Run it from the share sheet to send files, text or links. Run it from the Home Screen to select and save a file from Windows.
+- **Temporary transfers.** Open a one-time QR session from the browser transfer tab. When receiving on iPhone, download individual files or a selection as a ZIP.
+- **SMB.** Configure the Windows share and transfer account with administrator approval. On iPhone, open **Files → Browse → Connect to Server**.
+- **AirDrop.** Native AirDrop support is in development. [Technical status](docs/airdrop.md)
+
+Incoming files are saved in **Documents → iFerry**. Click a filename in the app to open it. iFerry checks GitHub Releases for updates. Choose **Yeniden başlat ve güncelle** to restart and install a new version.
 
 ## Derleme / Build
 
@@ -39,4 +49,4 @@ dotnet publish src/iFerry.csproj -c Release --self-contained false -r win-x64 -o
 
 Sürüm, GitHub etiketi ve ZIP adı eşleşmelidir. ZIP’in kökünde yayımlanan sekiz çalışma dosyasını tutun ve PDB dosyasını dışarıda bırakın. GitHub varlığı `uploaded` durumunda olmalı ve SHA-256 özeti sunmalıdır.
 
-The project version, GitHub tag and ZIP name must match, for example `0.1.2`, `v0.1.2` and `iFerry-v0.1.2-Windows-x64.zip`. Include the eight published runtime and setup files at the ZIP root, excluding the PDB. The GitHub asset must be in the `uploaded` state and expose its SHA-256 digest.
+The project version, GitHub tag and ZIP name must match, for example `0.2.0`, `v0.2.0` and `iFerry-v0.2.0-Windows-x64.zip`. Include the eight published runtime and setup files at the ZIP root, excluding the PDB. The GitHub asset must be in the `uploaded` state and expose its SHA-256 digest.

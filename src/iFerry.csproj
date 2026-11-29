@@ -8,10 +8,11 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);obj-local/**</DefaultItemExcludes>
     <AssemblyName>iFerry</AssemblyName>
     <ApplicationIcon>iFerry.ico</ApplicationIcon>
-    <Version>0.1.6</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="iFerry.ico" />
+    <EmbeddedResource Include="web/*" LogicalName="iFerry.%(Filename)%(Extension)" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Content Include="../Update-iFerry.ps1" Link="Update-iFerry.ps1" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Configure-SmbShare.ps1" Link="Configure-SmbShare.ps1" CopyToOutputDirectory="PreserveNewest" />

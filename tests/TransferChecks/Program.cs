@@ -84,5 +84,6 @@ try
     Check((await client.GetAsync(first.Address)).StatusCode==HttpStatusCode.NotFound,"Revoked link");
     await Close(reset.Server);
     Console.WriteLine("PASS: 1 GiB+ upload, resume offset, replay, SHA-256, Shortcut uploads and text, transfer status, selective downloads, pairing rotation.");
+    await CenterChecks.Run(folder);
 }
 finally {directory.Delete(true);}
