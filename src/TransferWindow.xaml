@@ -2,7 +2,7 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="iFerry" Icon="iFerry.ico" Width="820" Height="620" MinWidth="645" MinHeight="490"
- FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Background="#101820" Foreground="#ECF3F4" WindowStartupLocation="CenterScreen">
+ FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Background="#101820" Foreground="#ECF3F4" WindowStartupLocation="CenterScreen" WindowState="Maximized">
  <Window.Resources>
   <BooleanToVisibilityConverter x:Key="visible"/>
   <Style TargetType="RadioButton">
@@ -29,10 +29,10 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
  </Window.Resources>
- <ScrollViewer x:Name="pageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
  <Grid Margin="28">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <StackPanel Margin="0,0,0,20">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="4*"/></Grid.ColumnDefinitions>
+  <Border Grid.ColumnSpan="3">
    <DockPanel Margin="0,0,0,20">
     <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
      <Button x:Name="update" Content="Güncellemeleri denetle" HorizontalAlignment="Right"/>
@@ -43,8 +43,11 @@
      <TextBlock Text="iFerry" FontSize="32" FontWeight="SemiBold" VerticalAlignment="Center"/>
     </StackPanel>
    </DockPanel>
+  </Border>
+  <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+   <StackPanel Margin="0,0,8,0">
    <TextBlock Text="Aktarım yöntemi" Foreground="#ACC1C4" Margin="0,0,0,8"/>
-   <WrapPanel AutomationProperties.Name="Aktarım yöntemi">
+   <WrapPanel AutomationProperties.Name="Aktarım yöntemi" Margin="0,0,0,8">
     <RadioButton x:Name="browser" Content="Tarayıcıdan aktarım" IsChecked="True"/>
     <RadioButton x:Name="shortcut" Content="iOS Kestirmesi" Margin="6,0,0,0"/>
     <RadioButton x:Name="smb" Content="SMB" Margin="6,0,0,0"/>
@@ -55,8 +58,7 @@
    <TextBlock x:Name="accessStatus" TextWrapping="Wrap" Margin="0,6"/>
    <TextBox x:Name="accessCredentials" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="White"/>
    <Image x:Name="accessQr" Width="145" HorizontalAlignment="Left" Visibility="Collapsed"/>
-  </StackPanel>
-  <Grid Grid.Row="1" x:Name="methodPanel">
+  <Grid x:Name="methodPanel">
   <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
   <Border Visibility="{Binding ElementName=centerTab,Path=IsChecked,Converter={StaticResource visible}}" Background="#192630" Padding="20" CornerRadius="14"><StackPanel>
    <TextBlock Text="Aktarım Merkezi" FontSize="22" FontWeight="SemiBold"/>
@@ -126,8 +128,8 @@
     </StackPanel>
    </StackPanel>
   </Border>
-  <Border Grid.Row="1" Visibility="{Binding ElementName=airdrop, Path=IsChecked, Converter={StaticResource visible}}" CornerRadius="14" Background="#192630" Padding="22"><StackPanel><TextBlock Text="AirDrop" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="AirDrop desteği henüz eklenmedi." Foreground="#BDCCCF" Margin="0,8,0,0"/></StackPanel></Border>
-  <Border Grid.Row="1" Visibility="{Binding ElementName=smb, Path=IsChecked, Converter={StaticResource visible}}" Background="#183538" CornerRadius="14" Padding="20">
+  <Border Visibility="{Binding ElementName=airdrop, Path=IsChecked, Converter={StaticResource visible}}" CornerRadius="14" Background="#192630" Padding="22"><StackPanel><TextBlock Text="AirDrop" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="AirDrop desteği henüz eklenmedi." Foreground="#BDCCCF" Margin="0,8,0,0"/></StackPanel></Border>
+  <Border Visibility="{Binding ElementName=smb, Path=IsChecked, Converter={StaticResource visible}}" Background="#183538" CornerRadius="14" Padding="20">
    <StackPanel>
     <TextBlock x:Name="status" Foreground="#8EE4CC" FontWeight="SemiBold"/>
     <TextBox x:Name="address" AutomationProperties.Name="Sunucu adresi" IsReadOnly="True" Background="Transparent" Foreground="White" BorderThickness="0" FontSize="22" Margin="0,8"/>
@@ -135,8 +137,12 @@
    </StackPanel>
   </Border>
   </Grid>
-  <DockPanel Grid.Row="2" Margin="0,21,0,12"><Button x:Name="open" DockPanel.Dock="Right" Content="Klasörü aç"/><TextBlock Text="Gelen dosyalar" VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold"/></DockPanel>
-  <StackPanel Grid.Row="3">
+  <WrapPanel Visibility="{Binding ElementName=smb, Path=IsChecked, Converter={StaticResource visible}}" Margin="0,18,0,0"><Button x:Name="setup" Content="Paylaşımı yapılandır" Margin="0,0,8,0"/><Button x:Name="account" Content="Aktarım hesabı oluştur"/></WrapPanel>
+   </StackPanel>
+  </ScrollViewer>
+  <DockPanel Grid.Row="1" Grid.Column="2">
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12"><Button x:Name="open" DockPanel.Dock="Right" Content="Klasörü aç"/><TextBlock Text="Gelen dosyalar" VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold"/></DockPanel>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly"><StackPanel>
   <TextBlock x:Name="activity" TextWrapping="Wrap" Foreground="#91E4CA"/>
   <StackPanel x:Name="messagePanel" Visibility="Collapsed" Margin="0,8">
    <TextBox x:Name="messageText" IsReadOnly="True" MaxHeight="100" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
@@ -150,7 +156,7 @@
    </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Grid>
   </Border>
   </StackPanel>
-  <WrapPanel Grid.Row="4" Visibility="{Binding ElementName=smb, Path=IsChecked, Converter={StaticResource visible}}" Margin="0,18,0,0"><Button x:Name="setup" Content="Paylaşımı yapılandır" Margin="0,0,8,0"/><Button x:Name="account" Content="Aktarım hesabı oluştur"/></WrapPanel>
+  </ScrollViewer>
+  </DockPanel>
  </Grid>
- </ScrollViewer>
 </Window>
