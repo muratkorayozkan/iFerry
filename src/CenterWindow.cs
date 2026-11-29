@@ -73,8 +73,7 @@ internal partial class TransferWindow
             {
                 if (centerServer is not null) await StopCenter();
                 if (!start) return;
-                var wifi = Wifi() ?? throw new IOException("Etkin Wi-Fi bağlantısı bulunamadı.");
-                var ip = wifi.GetIPProperties().UnicastAddresses.First(x => x.Address.AddressFamily == AddressFamily.InterNetwork).Address;
+                var ip = TransferAddress();
                 center = new CenterStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iFerry", "center"));
                 centerServer = await BrowserTransfer.StartCenterAsync(ip, center, folder, Report, ShowText);
                 centerLifetime = new CancellationTokenSource();

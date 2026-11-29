@@ -2,9 +2,11 @@
 
 [Türkçe](#türkçe) · [English](#english) · [Windows x64 download](https://github.com/muratkorayozkan/iFerry/releases/latest)
 
-![iFerry 0.2.0 on Windows with the Transfer Center selected, device pairing controls, Shortcut setup and outbox](docs/images/iferry-interface.png)
+![iFerry on Windows with the Transfer Center selected, device pairing controls, Shortcut setup and outbox](docs/images/iferry-interface.png)
 
 ## Türkçe
+
+**Geçici Wi-Fi ağı (v0.4.0).** iFerry’de **Geçici Wi-Fi ağı aç** düğmesine basın. iPhone kamerasıyla ilk QR kodunu okutun ve ağa katılın. Ardından **Tarayıcıdan aktarım** veya **Aktarım Merkezi** oturumu açıp ikinci, aktarım QR kodunu kullanın. Windows Mobil etkin noktasını önceden kapatın. v0.3.0 ve önceki sürümlerden geçerken tam ZIP paketini yeni bir klasöre çıkarın.
 
 iFerry, iPhone ve Windows arasında Wi-Fi üzerinden iki yönlü dosya aktarımı sağlar. Windows’u iPhone’un Kişisel Erişim Noktası’na bağlayarak kullanabilirsiniz. Telefonda Safari, Kestirmeler veya Dosyalar yeterlidir.
 
@@ -22,6 +24,8 @@ Her cihazın kendi adresi ve kalıcı giden kutusu vardır. Bir dosyayı tek ba�
 Gelen dosyalar **Belgeler → iFerry** klasöründedir. Listede dosya adına tıklayarak açabilirsiniz. Uygulama GitHub Releases üzerinden güncellemeleri denetler. Yeni sürümü **Yeniden başlat ve güncelle** ile kurabilirsiniz.
 
 ## English
+
+**Temporary Wi-Fi network (v0.4.0).** Click **Geçici Wi-Fi ağı aç** to open a temporary network. Scan the first QR code with the iPhone camera to join. Then start a browser transfer or Transfer Center session and scan its transfer QR code. Turn off Windows Mobile Hotspot before opening the network. When upgrading from v0.3.0 or earlier, extract the complete ZIP into a new folder.
 
 iFerry transfers files in both directions between iPhone and Windows over Wi-Fi. Connect Windows to the iPhone’s Personal Hotspot and use Safari, Shortcuts or Files on the phone.
 
@@ -47,6 +51,6 @@ dotnet run --project src/iFerry.csproj
 dotnet publish src/iFerry.csproj -c Release --self-contained false -r win-x64 -o artifacts/iFerry
 ```
 
-Sürüm, GitHub etiketi ve ZIP adı eşleşmelidir. ZIP’in kökünde yayımlanan sekiz çalışma dosyasını tutun ve PDB dosyasını dışarıda bırakın. GitHub varlığı `uploaded` durumunda olmalı ve SHA-256 özeti sunmalıdır.
+Sürüm, GitHub etiketi ve ZIP adı eşleşmelidir. ZIP’in kökünde yayımlanan on çalışma dosyasını tutun ve PDB dosyasını dışarıda bırakın. GitHub varlığı `uploaded` durumunda olmalı ve SHA-256 özeti sunmalıdır.
 
-The project version, GitHub tag and ZIP name must match, for example `0.2.0`, `v0.2.0` and `iFerry-v0.2.0-Windows-x64.zip`. Include the eight published runtime and setup files at the ZIP root, excluding the PDB. The GitHub asset must be in the `uploaded` state and expose its SHA-256 digest.
+The project version, GitHub tag and ZIP name must match, for example `0.4.0`, `v0.4.0` and `iFerry-v0.4.0-Windows-x64.zip`. Include the ten published runtime and setup files at the ZIP root, excluding the PDB. The GitHub asset must be in the `uploaded` state and expose its SHA-256 digest.

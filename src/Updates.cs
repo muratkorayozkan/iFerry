@@ -9,7 +9,8 @@ internal static class Updates
 {
     internal static readonly string[] Files = [
         "iFerry.exe", "iFerry.dll", "iFerry.deps.json", "iFerry.runtimeconfig.json",
-        "QRCoder.dll", "Configure-SmbShare.ps1", "New-SmbTransferAccount.ps1", "Update-iFerry.ps1"
+        "QRCoder.dll", "Configure-SmbShare.ps1", "New-SmbTransferAccount.ps1", "Update-iFerry.ps1",
+        "Microsoft.Windows.SDK.NET.dll", "WinRT.Runtime.dll"
     ];
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(2) };
     internal static Version Current => Assembly.GetExecutingAssembly().GetName().Version!;

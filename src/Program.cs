@@ -33,6 +33,7 @@ internal partial class TransferWindow : Window
         InitializeComponent();
         ConfigureTransferActions();
         ConfigureCenter();
+        ConfigureAccessPoint();
         foreach (var tab in new[] { browser, shortcut, smb, centerTab, airdrop })
             tab.Checked += (_, _) => AnimateMethodPanel();
         foreach (var button in new[] { send, browserSession, setup, account, update, open })
@@ -94,7 +95,7 @@ internal partial class TransferWindow : Window
             {
                 if (pendingUpdate is { } pending)
                 {
-                    if (centerServer is not null || !centerToggle.IsEnabled || browserServer is not null || downloadServer is not null || !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled)
+                    if (accessPoint is not null || centerServer is not null || !centerToggle.IsEnabled || browserServer is not null || downloadServer is not null || !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled)
                     {
                         updateStatus.Text = "Güncellemeden önce aktarım oturumunu ve SMB kurulumunu tamamlayın.";
                         return;
@@ -142,15 +143,13 @@ internal partial class TransferWindow : Window
                 browserStatus.Text = "Oturum kapatıldı.";
                 return;
             }
-            var ip = Wifi()?.GetIPProperties().UnicastAddresses
-                .FirstOrDefault(entry => entry.Address.AddressFamily == AddressFamily.InterNetwork)?.Address
-                ?? throw new InvalidOperationException("Önce iPhone’un kişisel erişim noktasına bağlanın.");
+            var ip = TransferAddress();
             string? token = remember.IsChecked == true ? ReadPairing() : null;
             var session = await BrowserTransfer.StartAsync(ip, folder, Report, ShowText, token);
             browserServer = session.Server;
             remember.IsEnabled = forget.IsEnabled = false;
             browserSession.Content = "Oturumu kapat";
-            browserAddress.Text = token is null ? session.Address :
+            browserAddress.Text = token is null || accessAddress is not null ? session.Address :
                 new UriBuilder(session.Address) { Host = Environment.MachineName + ".local" }.Uri.AbsoluteUri;
             browserAddress.Visibility = Visibility.Visible;
             browserQr.Source = MakeQr(browserAddress.Text);
@@ -210,9 +209,7 @@ internal partial class TransferWindow : Window
                 if (picker.ShowDialog(this) != true) return;
                 selection = picker.FileNames;
             }
-            var ip = Wifi()?.GetIPProperties().UnicastAddresses
-                .FirstOrDefault(entry => entry.Address.AddressFamily == AddressFamily.InterNetwork)?.Address
-                ?? throw new InvalidOperationException("Önce iPhone’un kişisel erişim noktasına bağlanın.");
+            var ip = TransferAddress();
             var paths = selection;
             var session = await BrowserTransfer.StartDownloadAsync(ip, paths, Report);
             downloadServer = session.Server;

@@ -4,6 +4,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $files = @('iFerry.exe','iFerry.dll','iFerry.deps.json','iFerry.runtimeconfig.json','QRCoder.dll','Configure-SmbShare.ps1','New-SmbTransferAccount.ps1','Update-iFerry.ps1')
+$files += @('Microsoft.Windows.SDK.NET.dll','WinRT.Runtime.dll')
 $exe = Join-Path $Target 'iFerry.exe'
 $backup = Join-Path $PSScriptRoot 'backup'
 $changed = [Collections.Generic.List[string]]::new()

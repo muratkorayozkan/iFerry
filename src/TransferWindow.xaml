@@ -51,6 +51,10 @@
     <RadioButton x:Name="centerTab" Content="Aktarım Merkezi" Margin="6,0,0,0"/>
     <RadioButton x:Name="airdrop" Content="AirDrop" Margin="6,0,0,0"/>
    </WrapPanel>
+   <Button x:Name="accessToggle" Content="Geçici Wi-Fi ağı aç" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+   <TextBlock x:Name="accessStatus" TextWrapping="Wrap" Margin="0,6"/>
+   <TextBox x:Name="accessCredentials" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="White"/>
+   <Image x:Name="accessQr" Width="145" HorizontalAlignment="Left" Visibility="Collapsed"/>
   </StackPanel>
   <Grid Grid.Row="1" x:Name="methodPanel">
   <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
