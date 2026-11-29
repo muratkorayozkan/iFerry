@@ -149,12 +149,17 @@ internal partial class TransferWindow
         try
         {
             await pipe.ConnectAsync(250);
-            using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
-            await writer.WriteLineAsync(JsonSerializer.Serialize(paths));
-            using var reader = new StreamReader(pipe);
-            return await reader.ReadLineAsync() == "OK";
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using (var writer = new StreamWriter(pipe, leaveOpen: true))
+            {
+                await writer.WriteLineAsync(JsonSerializer.Serialize(paths).AsMemory(), timeout.Token);
+                await writer.FlushAsync(timeout.Token);
+            }
+            using var reader = new StreamReader(pipe, leaveOpen: true);
+            return await reader.ReadLineAsync(timeout.Token) == "OK";
         }
         catch (TimeoutException) { return false; }
+        catch (OperationCanceledException) { return false; }
         catch (IOException) { return false; }
     }
     async Task ListenExplorer(CancellationToken ct)

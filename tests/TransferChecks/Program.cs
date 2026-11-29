@@ -61,6 +61,17 @@ try
     form.Add(new StringContent("legacy"),"files","old.txt");
     (await client.PostAsync(url, form)).EnsureSuccessStatusCode();
     Check(File.ReadAllText(Path.Combine(folder,"old.txt"))=="legacy", "Legacy Shortcut");
+    using (var source = File.OpenRead(Path.Combine(folder, "video.bin")))
+    using (var large = new MultipartFormDataContent())
+    {
+        var digest = SHA256.HashData(source);
+        source.Position = 0;
+        large.Add(new StreamContent(source), "files", "streamed.bin");
+        using var response = await client.PostAsync(url, large);
+        response.EnsureSuccessStatusCode();
+        using var saved = File.OpenRead(Path.Combine(folder, "streamed.bin"));
+        Check(SHA256.HashData(saved).SequenceEqual(digest), "Streamed multipart over 1 GiB");
+    }
     Check(updates.Any(x => x.Contains("Tamamlandı")), "Upload status");
     await Close(server);
 

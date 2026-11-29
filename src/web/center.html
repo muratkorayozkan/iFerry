@@ -1,7 +1,7 @@
 <!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iFerry Aktarım Merkezi</title>
 <style>body{font:17px system-ui;background:#101820;color:#ebf2f4;max-width:42rem;margin:auto;padding:1.2rem}section{background:#192630;border-radius:14px;padding:1rem;margin:1rem 0}button,input,a{font:inherit;margin:.4rem}button{background:#91e4ca;color:#102321;padding:.5rem;border:0;border-radius:6px}a{color:#91e4ca}li{overflow-wrap:anywhere;padding:.3rem}</style>
-<h1>Aktarım Merkezi</h1><section><h2>Windows’a gönder</h2><input id="pick" type="file" multiple><ul id="jobs"></ul><p>Kesintiden sonra aynı dosyayı seçin. Doğrulanan parçalar 7 gün saklanır.</p></section>
+<h1>Aktarım Merkezi</h1><section><h2>Windows’a gönder</h2><label><input id="resumeUpload" type="checkbox"> Kesintiden sonra devam edebilsin</label><input id="pick" type="file" multiple><ul id="jobs"></ul><p>Kesintiden sonra aynı dosyayı seçin. Doğrulanan parçalar 7 gün saklanır.</p></section>
 <section><h2>Windows’tan al</h2><button id="refresh">Listeyi yenile</button><ul id="inbox"></ul></section>
 <section><form method="post"><label>Metin veya bağlantı <textarea name="text" maxlength="32768" required></textarea></label><button>Windows’a gönder</button></form></section>
 <script>
@@ -15,13 +15,30 @@ const library=document.createElement('script');
 library.src=base+'/hash.js';
 const loaded=new Promise((resolve,reject)=>{library.onload=resolve;library.onerror=reject;});
 document.head.append(library);
-function addFile(file){
+function streamFile(file,status){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest(), body=new FormData();
+    body.append('files',file);
+    xhr.open('POST',base);
+    xhr.upload.onprogress=e=>{status.textContent=Math.min(e.loaded,file.size).toLocaleString()+' / '+file.size.toLocaleString()+' bayt';};
+    xhr.upload.onload=()=>{status.textContent='Windows dosyayı kaydediyor…';};
+    xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(Error('HTTP '+xhr.status));
+    xhr.onerror=()=>reject(Error('Bağlantı kesildi'));
+    xhr.send(body);
+  });
+}
+function addFile(file,resumable){
   const row=document.createElement('li'), status=document.createElement('span'), retry=document.createElement('button');
   row.append(document.createTextNode(file.name+' · '),status,retry);jobs.append(row);
   retry.textContent='Yeniden dene';retry.hidden=true;
   async function upload(){
     retry.hidden=true;
     try{
+      if(!resumable){
+        await streamFile(file,status);
+        status.textContent='Tamamlandı';
+        return;
+      }
       await loaded;
       const parts=[], step=4194304;
       for(let offset=0;offset<file.size;offset+=step){
@@ -38,7 +55,7 @@ function addFile(file){
   retry.onclick=upload;status.textContent='Bekliyor';return upload;
 }
 let pending=Promise.resolve();
-pick.onchange=()=>{for(const file of pick.files)pending=pending.then(addFile(file));pick.value='';};
+pick.onchange=()=>{for(const file of pick.files)pending=pending.then(addFile(file,resumeUpload.checked));pick.value='';};
 async function list(){
   try{
     const items=await (await request('/outbox')).json();inbox.replaceChildren();

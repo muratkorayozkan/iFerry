@@ -6,7 +6,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
 
 internal static partial class BrowserTransfer
 {
@@ -46,18 +48,44 @@ internal static partial class BrowserTransfer
         server.MapPost(route, async (HttpRequest request, CancellationToken cancellation) =>
         {
             if (!request.HasFormContentType) return Results.BadRequest(L.T("Dosya seçin."));
-            var form = await request.ReadFormAsync(new FormOptions { MultipartBodyLengthLimit = Limit }, cancellation);
-            if (form.TryGetValue("text", out var value) && form.Files.Count == 0)
+            string? text = null;
+            IResult ReceiveMessage()
             {
-                var text = value.ToString();
                 if (string.IsNullOrWhiteSpace(text) || text.Length > 32768 || receiveText is null) return Results.BadRequest();
                 receiveText(text);
                 return Results.Text(L.T("Metin alındı."));
             }
-            if (form.Files.Count == 0) return Results.BadRequest(L.T("Dosya seçin."));
-            foreach (var file in form.Files)
+            if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var media) ||
+                !media.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase))
             {
-                var name = string.Concat(Path.GetFileName(file.FileName)
+                var form = await request.ReadFormAsync(new FormOptions { ValueLengthLimit = 32768 }, cancellation);
+                text = form["text"].ToString();
+                return ReceiveMessage();
+            }
+            var boundary = HeaderUtilities.RemoveQuotes(media.Boundary).Value;
+            if (string.IsNullOrEmpty(boundary) || boundary.Length > 128) return Results.BadRequest();
+            var bodyLimit = request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+            if (bodyLimit is { IsReadOnly: false }) bodyLimit.MaxRequestBodySize = 64L * Limit;
+            var reader = new MultipartReader(boundary, request.Body);
+            var received = 0;
+            MultipartSection? section;
+            while ((section = await reader.ReadNextSectionAsync(cancellation)) is not null)
+            {
+                if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition))
+                    return Results.BadRequest();
+                if (disposition.IsFormDisposition())
+                {
+                    if (HeaderUtilities.RemoveQuotes(disposition.Name).Value != "text") continue;
+                    using var field = new StreamReader(section.Body, leaveOpen: true);
+                    var characters = new char[32769];
+                    var count = await field.ReadBlockAsync(characters, cancellation);
+                    if (count > 32768) return Results.BadRequest();
+                    text = new string(characters, 0, count);
+                    continue;
+                }
+                if (!disposition.IsFileDisposition()) continue;
+                var originalName = section.AsFileSection()!.FileName;
+                var name = string.Concat(Path.GetFileName(originalName)
                     .Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim().TrimEnd('.');
                 if (name.Length == 0) name = "Dosya";
                 var key = request.RouteValues["device"] as string ?? "";
@@ -65,16 +93,17 @@ internal static partial class BrowserTransfer
                 var temporary = Path.Combine(folder, $".{Guid.NewGuid():N}.upload");
                 try
                 {
-                    await using (var stream = File.Create(temporary))
-                    using (var input = file.OpenReadStream())
-                        await CopyTracked(input, stream, name, report, cancellation);
+                    await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write,
+                        FileShare.None, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                        await CopyTracked(section.Body, stream, name, report, cancellation);
                     CommitFile(temporary, destination, name);
-                    center?.Record(key, name, L.T("Windows’a kaydedildi"));
+                    received++;
+                    center?.Record(key, name, "Windows’a kaydedildi");
                 }
-                catch (OperationCanceledException) { center?.Record(key, name, L.T("Kesildi")); throw; }
+                catch (OperationCanceledException) { center?.Record(key, name, "Kesildi"); throw; }
                 finally { File.Delete(temporary); }
             }
-            return Results.Content(L.T("Dosyalar kaydedildi."), "text/plain; charset=utf-8");
+            return received > 0 ? Results.Text(L.T("Dosyalar kaydedildi.")) : ReceiveMessage();
         });
     }
 
