@@ -2,8 +2,12 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-internal sealed record CenterDevice(string Name, string Key);
-internal sealed record Outgoing(Guid Id, string Device, string Path, long Size, long Modified, string State)
+internal sealed record CenterDevice(string Name, string Key, bool Organize = false);
+internal sealed record TransferEvent(DateTimeOffset Time, string Device, string File, string Status)
+{
+    public string Label => $"{Time.LocalDateTime:g} · {Device} · {File} · {Status}";
+}
+internal sealed record Outgoing(Guid Id, string Device, string Path, long Size, long Modified, string State, string? Copy = null)
 {
     public string Name => System.IO.Path.GetFileName(Path);
     public string Label => $"{Name} · {Size:N0} bayt · {State}";
@@ -17,6 +21,7 @@ internal sealed class CenterStore : IDisposable
     readonly string root;
     readonly List<CenterDevice> devices;
     readonly List<Outgoing> queue;
+    readonly List<TransferEvent> history;
     readonly Dictionary<string, CancellationTokenSource> lifetimes = [];
     public string Cache => Path.Combine(root, "parts");
     public CenterStore(string root)
@@ -29,6 +34,7 @@ internal sealed class CenterStore : IDisposable
             devices = Load<CenterDevice>("devices");
             foreach (var device in devices) lifetimes.Add(device.Key, new());
             queue = Load<Outgoing>("queue");
+            history = Load<TransferEvent>("history");
             for (int i = 0; i < queue.Count; i++)
                 if (queue[i].State == "Aktarılıyor") queue[i] = queue[i] with { State = "Yeniden dene" };
             Sweep();
@@ -51,6 +57,55 @@ internal sealed class CenterStore : IDisposable
         foreach (var file in new DirectoryInfo(Cache).EnumerateFiles("*", SearchOption.AllDirectories))
             if (file.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-KeepDays))
                 try { file.Delete(); } catch (IOException) { }
+        lock (gate)
+        {
+            foreach (var item in queue.Where(item => item.State != "Aktarılıyor" && item.Copy is not null && File.Exists(item.Copy)))
+                if (File.GetLastWriteTimeUtc(item.Copy!) < DateTime.UtcNow.AddDays(-KeepDays))
+                    try { File.Delete(item.Copy!); } catch (IOException) { }
+        }
+    }
+    public long CopiesSize => Directory.Exists(Path.Combine(root, "copies"))
+        ? new DirectoryInfo(Path.Combine(root, "copies")).EnumerateFiles().Sum(file => file.Length) : 0;
+    public TransferEvent[] History { get { lock (gate) return history.ToArray(); } }
+    public void Record(string key, string file, string status)
+    {
+        lock (gate)
+        {
+            var device = devices.Find(d => d.Key == key);
+            if (device is null) return;
+            var updated = history.Prepend(new TransferEvent(DateTimeOffset.Now, device.Name, file, status)).Take(1000).ToList();
+            Save("history", updated);
+            history.Clear();
+            history.AddRange(updated);
+        }
+    }
+    public void Organize(string key, bool enabled)
+    {
+        lock (gate)
+        {
+            var updated = devices.Select(d => d.Key == key ? d with { Organize = enabled } : d).ToList();
+            Save("devices", updated);
+            devices.Clear();
+            devices.AddRange(updated);
+        }
+    }
+    public string Destination(string folder, string key, string name)
+    {
+        lock (gate)
+        {
+            var device = devices.Find(d => d.Key == key);
+            if (device?.Organize != true) return folder;
+            var category = System.IO.Path.GetExtension(name).ToLowerInvariant() switch
+            {
+                ".jpg" or ".jpeg" or ".png" or ".heic" or ".webp" => "Photos",
+                ".mov" or ".mp4" => "Videos",
+                ".pdf" or ".docx" or ".xlsx" => "Documents",
+                _ => "Other"
+            };
+            var target = Path.Combine(folder, "Devices", key[..12], category);
+            Directory.CreateDirectory(target);
+            return target;
+        }
     }
     public CenterDevice[] Devices { get { lock (gate) return devices.ToArray(); } }
     public CenterDevice Add(string name)
@@ -79,18 +134,34 @@ internal sealed class CenterStore : IDisposable
         }
     }
     public Outgoing[] Items(string key) { lock (gate) return queue.Where(q => q.Device == key).ToArray(); }
-    public void Enqueue(string key, IEnumerable<string> paths)
+    public void Enqueue(string key, IEnumerable<string> paths, bool keepCopy = false)
     {
         lock (gate)
         {
             if (!devices.Any(d => d.Key == key)) throw new InvalidOperationException();
-            var pending = paths.Select(p =>
+            var pending = new List<Outgoing>();
+            try
             {
-                var f = new FileInfo(p);
-                return new Outgoing(Guid.NewGuid(), key, f.FullName, f.Length, f.LastWriteTimeUtc.Ticks, "Bekliyor");
-            }).ToList();
-            Save("queue", queue.Concat(pending).ToList());
-            queue.AddRange(pending);
+                foreach (var path in paths)
+                {
+                    var file = new FileInfo(path);
+                    var id = Guid.NewGuid();
+                    var copy = keepCopy ? Path.Combine(root, "copies", id.ToString("N")) : null;
+                    pending.Add(new Outgoing(id, key, file.FullName, file.Length, file.LastWriteTimeUtc.Ticks, "Bekliyor", copy));
+                    if (copy is null) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                    File.Copy(file.FullName, copy);
+                    File.SetLastWriteTimeUtc(copy, DateTime.UtcNow);
+                }
+                Save("queue", queue.Concat(pending).ToList());
+                queue.AddRange(pending);
+            }
+            catch
+            {
+                foreach (var item in pending)
+                    if (item.Copy is not null) File.Delete(item.Copy);
+                throw;
+            }
         }
     }
     public void State(Guid id, string state)
@@ -103,6 +174,7 @@ internal sealed class CenterStore : IDisposable
             revised[i] = queue[i] with { State = state };
             Save("queue", revised);
             queue[i] = revised[i];
+            if (state != "Aktarılıyor") Record(queue[i].Device, queue[i].Name, state);
         }
     }
     public CancellationToken? Access(string key)

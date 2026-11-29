@@ -2,16 +2,16 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
+    <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <DefaultItemExcludes>$(DefaultItemExcludes);obj-local/**</DefaultItemExcludes>
     <AssemblyName>iFerry</AssemblyName>
     <ApplicationIcon>iFerry.ico</ApplicationIcon>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
   <ItemGroup>
-    <Resource Include="iFerry.ico" />
+    <Using Remove="System.Windows.Forms" /><Using Remove="System.Drawing" /><Resource Include="iFerry.ico" />
     <EmbeddedResource Include="web/*" LogicalName="iFerry.%(Filename)%(Extension)" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Content Include="../Update-iFerry.ps1" Link="Update-iFerry.ps1" CopyToOutputDirectory="PreserveNewest" />

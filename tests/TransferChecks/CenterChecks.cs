@@ -31,7 +31,8 @@ internal static class CenterChecks
                 using var form = new MultipartFormDataContent();
                 form.Add(input, "files", "selected.txt");
                 (await http.PostAsync(url, form)).EnsureSuccessStatusCode();
-                db.Enqueue(first.Key, [Path.Combine(inbox, "selected.txt")]);
+                db.Enqueue(first.Key, [Path.Combine(inbox, "selected.txt")], keepCopy: true);
+                File.Delete(Path.Combine(inbox, "selected.txt"));
                 queued = db.Items(first.Key).Single().Id;
                 Require(await http.GetStringAsync(phoneB + "/outbox") == "{}", "isolated queue");
                 Require((await http.GetAsync(phoneB + "/file/" + queued)).StatusCode == HttpStatusCode.NotFound, "isolated file");
@@ -66,6 +67,12 @@ internal static class CenterChecks
                 Require(await http.GetStringAsync(url + "/outbox") == "{}", "save confirmation");
                 db.State(queued, "Bekliyor");
                 Require((await http.GetStringAsync(url + "/outbox")).Contains(queued.ToString()), "individual retry");
+                Require(db.History.Any(item => item.Status == "Tamamlandı"), "saved history");
+                db.Organize(first.Key, true);
+                using var organized = new MultipartFormDataContent();
+                organized.Add(new StringContent("photo"), "files", "photo.jpg");
+                (await http.PostAsync(url, organized)).EnsureSuccessStatusCode();
+                Require(File.Exists(Path.Combine(db.Destination(inbox, first.Key, "photo.jpg"), "photo.jpg")), "organized upload");
                 db.Revoke(first.Key);
                 Require((await http.GetAsync(url)).StatusCode == HttpStatusCode.NotFound, "revoked device");
                 Require((await http.GetAsync(phoneB)).IsSuccessStatusCode, "other device remains");

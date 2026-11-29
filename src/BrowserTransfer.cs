@@ -36,7 +36,7 @@ internal static partial class BrowserTransfer
         return (server, route);
     }
 
-    static void ConfigureUpload(WebApplication server, string route, string folder, Action<string>? report, Action<string>? receiveText, string page = Page)
+    static void ConfigureUpload(WebApplication server, string route, string folder, Action<string>? report, Action<string>? receiveText, string page = Page, CenterStore? center = null)
     {
         server.MapGet(route, (HttpContext context) =>
         {
@@ -60,14 +60,18 @@ internal static partial class BrowserTransfer
                 var name = string.Concat(Path.GetFileName(file.FileName)
                     .Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim().TrimEnd('.');
                 if (name.Length == 0) name = "Dosya";
+                var key = request.RouteValues["device"] as string ?? "";
+                var destination = center?.Destination(folder, key, name) ?? folder;
                 var temporary = Path.Combine(folder, $".{Guid.NewGuid():N}.upload");
                 try
                 {
                     await using (var stream = File.Create(temporary))
                     using (var input = file.OpenReadStream())
                         await CopyTracked(input, stream, name, report, cancellation);
-                    CommitFile(temporary, folder, name);
+                    CommitFile(temporary, destination, name);
+                    center?.Record(key, name, "Windows’a kaydedildi");
                 }
+                catch (OperationCanceledException) { center?.Record(key, name, "Kesildi"); throw; }
                 finally { File.Delete(temporary); }
             }
             return Results.Content("Dosyalar kaydedildi.", "text/plain; charset=utf-8");

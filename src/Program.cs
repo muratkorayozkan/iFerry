@@ -73,7 +73,7 @@ internal partial class TransferWindow : Window
         {
             RefreshState();
             timer.Start();
-            var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
+            var args = Environment.GetCommandLineArgs().Skip(1).Where(arg => arg != "--tray").ToArray();
             if (args.Length > 0)
             {
                 if (await ForwardToCenter(args)) { Close(); return; }
@@ -244,7 +244,7 @@ internal partial class TransferWindow : Window
             open.IsEnabled = Directory.Exists(folder);
             files.Items.Clear();
             if (Directory.Exists(folder))
-                foreach (var file in new DirectoryInfo(folder).EnumerateFiles()
+                foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories)
                     .Where(file => !file.Name.EndsWith(".upload", StringComparison.OrdinalIgnoreCase))
                     .OrderByDescending(file => file.LastWriteTime))
                     files.Items.Add(new IncomingFile(file.Name, file.FullName, file.Length.ToString("N0") + " bayt"));

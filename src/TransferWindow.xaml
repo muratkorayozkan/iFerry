@@ -58,6 +58,10 @@
    <TextBlock Text="Aktarım Merkezi" FontSize="22" FontWeight="SemiBold"/>
    <Button x:Name="centerToggle" Content="Merkezi aç" HorizontalAlignment="Left" Margin="0,8"/>
    <TextBlock x:Name="diagnosis" TextWrapping="Wrap"/>
+   <WrapPanel Margin="0,8">
+    <Button x:Name="autoNetwork" Content="Bu Wi-Fi’de otomatik aç"/>
+    <CheckBox x:Name="startupTray" Content="Windows açılışında başlat" Foreground="White" Margin="8,4"/>
+   </WrapPanel>
    <StackPanel x:Name="centerControls" IsEnabled="False">
     <WrapPanel Margin="0,10"><TextBox x:Name="phoneName" Width="145" MaxLength="60" AutomationProperties.Name="Yeni cihaz adı"/>
      <Button x:Name="addPhone" Content="Cihaz ekle"/><ComboBox x:Name="phone" MinWidth="130" DisplayMemberPath="Name" Margin="8,0"/>
@@ -71,6 +75,11 @@
     <TextBlock Text="Giden kutusu" FontWeight="SemiBold"/>
     <WrapPanel><Button x:Name="enqueue" Content="Dosya ekle"/><Button x:Name="retryItem" Content="Tekrar kuyruğa al" Margin="6,0"/></WrapPanel>
     <ListBox x:Name="outgoing" MaxHeight="180" DisplayMemberPath="Label"/>
+    <CheckBox x:Name="keepCopy" Content="Giden dosyaların kopyasını 7 gün sakla" Foreground="White" Margin="0,6"/>
+    <CheckBox x:Name="organizeDevice" Content="Bu cihazdan gelenleri dosya türüne göre klasörle" Foreground="White" Margin="0,6"/>
+    <TextBlock Text="Aktarım geçmişi" FontWeight="SemiBold" Margin="0,8"/>
+    <TextBox x:Name="historyFilter" AutomationProperties.Name="Geçmişte cihaz, dosya, tarih veya durum ara"/>
+    <ListBox x:Name="transferHistory" MaxHeight="180" DisplayMemberPath="Label"/>
    </StackPanel>
   </StackPanel></Border>
   <Border Background="#192630" CornerRadius="14" BorderBrush="#324955" BorderThickness="1" Padding="20">

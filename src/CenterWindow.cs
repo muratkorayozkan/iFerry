@@ -21,30 +21,8 @@ internal partial class TransferWindow
     void ConfigureCenter()
     {
         diagnosis.Text = ClosedText;
-        centerToggle.Click += async (_, _) =>
-        {
-            centerToggle.IsEnabled = false;
-            try
-            {
-                if (centerServer is not null) { await StopCenter(); return; }
-                var wifi = Wifi() ?? throw new IOException("Etkin Wi-Fi bağlantısı bulunamadı.");
-                var ip = wifi.GetIPProperties().UnicastAddresses.First(x => x.Address.AddressFamily == AddressFamily.InterNetwork).Address;
-                center = new CenterStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iFerry", "center"));
-                centerServer = await BrowserTransfer.StartCenterAsync(ip, center, folder, Report, ShowText);
-                centerLifetime = new CancellationTokenSource();
-                pipeTask = ListenExplorer(centerLifetime.Token);
-                centerControls.IsEnabled = true;
-                centerToggle.Content = "Merkezi kapat";
-                ReloadPhones();
-                RefreshCenter();
-            }
-            catch (Exception ex)
-            {
-                await StopCenter();
-                diagnosis.Text = "Merkez açılamadı. Wi-Fi bağlantısını, açık diğer iFerry örneklerini ve 47330 portunu kontrol edin. " + ex.Message;
-            }
-            finally { centerToggle.IsEnabled = true; }
-        };
+        ConfigureAutomation();
+        centerToggle.Click += async (_, _) => { autoPaused = centerServer is not null; await SetCenterAsync(centerServer is null); };
         Closing += async (_, args) =>
         {
             if (closingCenter || centerServer is null) return;
@@ -69,6 +47,7 @@ internal partial class TransferWindow
             { centerQr.Source = null; centerAddress.Clear(); outgoing.ItemsSource = null; return; }
             var local = centerServer.Urls.Single() + "/" + d.Key;
             var named = new UriBuilder(local) { Host = Environment.MachineName + ".local" }.Uri.AbsoluteUri;
+            organizeDevice.IsChecked = center!.Devices.Single(x => x.Key == d.Key).Organize;
             centerQr.Source = MakeQr(local);
             centerAddress.Text = named + Environment.NewLine + local;
             RefreshCenter();
@@ -87,13 +66,39 @@ internal partial class TransferWindow
         timer.Tick += (_, _) => CenterAction(RefreshCenter);
     }
 
+    async Task SetCenterAsync(bool start)
+    {
+            centerToggle.IsEnabled = false;
+            try
+            {
+                if (centerServer is not null) await StopCenter();
+                if (!start) return;
+                var wifi = Wifi() ?? throw new IOException("Etkin Wi-Fi bağlantısı bulunamadı.");
+                var ip = wifi.GetIPProperties().UnicastAddresses.First(x => x.Address.AddressFamily == AddressFamily.InterNetwork).Address;
+                center = new CenterStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iFerry", "center"));
+                centerServer = await BrowserTransfer.StartCenterAsync(ip, center, folder, Report, ShowText);
+                centerLifetime = new CancellationTokenSource();
+                pipeTask = ListenExplorer(centerLifetime.Token);
+                centerControls.IsEnabled = true;
+                centerToggle.Content = "Merkezi kapat";
+                ReloadPhones();
+                RefreshCenter();
+            }
+            catch (Exception ex)
+            {
+                await StopCenter();
+                diagnosis.Text = "Merkez açılamadı. Wi-Fi bağlantısını, açık diğer iFerry örneklerini ve 47330 portunu kontrol edin. " + ex.Message;
+            }
+            finally { centerToggle.IsEnabled = true; }
+    }
+
     void CenterAction(Action action)
     {
         try { action(); } catch (Exception ex) { diagnosis.Text = ex.Message; }
     }
     void QueuePaths(CenterDevice d, string[] paths) => CenterAction(() =>
     {
-        center!.Enqueue(d.Key, paths); RefreshCenter();
+        center!.Enqueue(d.Key, paths, keepCopy.IsChecked == true); RefreshCenter();
     });
     void ReloadPhones(string? selected = null)
     {
@@ -103,6 +108,7 @@ internal partial class TransferWindow
     void RefreshCenter()
     {
         if (center is null || centerServer is null) return;
+        RefreshHistory();
         if (DateTime.UtcNow >= nextSweep)
         {
             center.Sweep();
@@ -110,7 +116,7 @@ internal partial class TransferWindow
             storage = $"Parça önbelleği {bytes:N0} bayt · saklama süresi {CenterStore.KeepDays} gün.";
             nextSweep = DateTime.UtcNow.AddMinutes(1);
         }
-        diagnosis.Text = $"Wi-Fi · {centerServer.Urls.Single()} · {storage} .local adresi açılmazsa IP adresini kullanın.";
+        diagnosis.Text = $"Wi-Fi · {centerServer.Urls.Single()} · {storage} Kopyalar: {center.CopiesSize:N0} bayt. .local adresi açılmazsa IP adresini kullanın.";
         if (phone.SelectedItem is CenterDevice d)
         {
             var items = center.Items(d.Key);
@@ -168,7 +174,7 @@ internal partial class TransferWindow
                 bool accepted = paths is { Length: > 0 } && phone.SelectedItem is CenterDevice;
                 if (accepted)
                 {
-                    center!.Enqueue(((CenterDevice)phone.SelectedItem).Key, paths!);
+                    center!.Enqueue(((CenterDevice)phone.SelectedItem).Key, paths!, keepCopy.IsChecked == true);
                     centerTab.IsChecked = true; RefreshCenter(); Activate();
                 }
                 using var writer = new StreamWriter(pipe);

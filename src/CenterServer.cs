@@ -37,7 +37,7 @@ internal static partial class BrowserTransfer
             context.Response.Headers["X-Content-Type-Options"] = "nosniff";
             await next();
         });
-        ConfigureUpload(app, route, folder, report, receiveText, page);
+        ConfigureUpload(app, route, folder, report, receiveText, page, store);
         app.MapGet(route + "/hash.js", () => Results.Text(hashing, "application/javascript"));
         app.MapGet(route + "/license", () => Results.Text(license));
         app.MapGet(route + "/outbox", (string device) => Results.Json(store.Items(device)
@@ -46,8 +46,9 @@ internal static partial class BrowserTransfer
         {
             var q = store.Items(device).FirstOrDefault(item => item.Id == id);
             if (q is null) return Results.NotFound();
-            var file = new FileInfo(q.Path);
-            if (!file.Exists || file.Length != q.Size || file.LastWriteTimeUtc.Ticks != q.Modified)
+            var copy = q.Copy is not null && File.Exists(q.Copy);
+            var file = new FileInfo(copy ? q.Copy! : q.Path);
+            if (!file.Exists || file.Length != q.Size || (!copy && file.LastWriteTimeUtc.Ticks != q.Modified))
             { store.State(id, "Kaynak değişti"); return Results.Conflict(); }
             if (!active.TryAdd(id, 0)) return Results.Conflict();
             return Results.Stream(async output =>
@@ -55,7 +56,7 @@ internal static partial class BrowserTransfer
                 try
                 {
                     store.State(id, "Aktarılıyor");
-                    using var input = File.OpenRead(q.Path);
+                    using var input = file.OpenRead();
                     await CopyTracked(input, output, q.Name, report, ctx.RequestAborted);
                     store.State(id, "Gönderildi");
                 }
@@ -137,11 +138,11 @@ internal static partial class BrowserTransfer
                     for (int n = 0; ; n++)
                     {
                         string name = n == 0 ? m.Name : $"{Path.GetFileNameWithoutExtension(m.Name)} ({n}){Path.GetExtension(m.Name)}";
-                        var target = Path.Combine(folder, name);
+                        var target = Path.Combine(store.Destination(folder, device, name), name);
                         if (File.Exists(target)) continue;
-                        await File.WriteAllTextAsync(receipt + ".tmp", name, ct);
+                        await File.WriteAllTextAsync(receipt + ".tmp", Path.GetRelativePath(folder, target), ct);
                         File.Move(receipt + ".tmp", receipt, true);
-                        try { File.Move(temp, target); report?.Invoke($"{name} · Tamamlandı"); return Results.Text(name); }
+                        try { File.Move(temp, target); store.Record(device, name, "Windows’a kaydedildi"); report?.Invoke($"{name} · Tamamlandı"); return Results.Text(name); }
                         catch (IOException) when (File.Exists(target)) { File.Delete(receipt); }
                     }
                 }
