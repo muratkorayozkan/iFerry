@@ -80,6 +80,26 @@ internal static class CenterChecks
                 using (var direct = File.OpenRead(Path.Combine(inbox, "direct.bin")))
                     Require(Convert.ToHexString(SHA256.HashData(direct)) == fingerprint, "sequential file hash");
                 Require(Directory.GetFiles(inbox, "direct*").Length == 1, "no duplicate on lost reply");
+                db.Enqueue(first.Key, [Path.Combine(inbox, "direct.bin")]);
+                var largeItem = db.Items(first.Key).Single(item => item.Name == "direct.bin");
+                var largeUrl = url + "/file/" + largeItem.Id;
+                using var prefixRequest = new HttpRequestMessage(HttpMethod.Get, largeUrl);
+                prefixRequest.Headers.Range = new(0, chunk.Length - 1);
+                using var prefix = await http.SendAsync(prefixRequest);
+                Require(prefix.StatusCode == HttpStatusCode.PartialContent && prefix.Headers.ETag is not null, "download prefix and stable validator");
+                using var receivedHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                receivedHash.AppendData(await prefix.Content.ReadAsByteArrayAsync());
+                using var tailRequest = new HttpRequestMessage(HttpMethod.Get, largeUrl);
+                tailRequest.Headers.Range = new(chunk.Length, null);
+                tailRequest.Headers.IfRange = new(prefix.Headers.ETag!);
+                using var tail = await http.SendAsync(tailRequest, HttpCompletionOption.ResponseHeadersRead);
+                Require(tail.StatusCode == HttpStatusCode.PartialContent && tail.Content.Headers.ContentRange?.From == chunk.Length, "resume returned only remaining bytes");
+                using var tailStream = await tail.Content.ReadAsStreamAsync();
+                var transferBuffer = new byte[1024 * 1024];
+                int read;
+                while ((read = await tailStream.ReadAsync(transferBuffer)) > 0) receivedHash.AppendData(transferBuffer, 0, read);
+                Require(Convert.ToHexString(receivedHash.GetHashAndReset()) == fingerprint, "resumed download 2 GiB+ SHA-256");
+                (await http.PostAsync(url + "/saved/" + largeItem.Id, null)).EnsureSuccessStatusCode();
                 Require((await http.PostAsync(url + "/parts/" + finalHash, new ByteArrayContent([0]))).StatusCode == HttpStatusCode.BadRequest, "hash rejection");
                 (await http.PostAsync(url + "/parts/" + finalHash, new ByteArrayContent(final))).EnsureSuccessStatusCode();
                 var parts = Enumerable.Repeat(hash, 256).Append(finalHash).ToArray();
@@ -95,7 +115,7 @@ internal static class CenterChecks
                 Require((await http.GetStringAsync(url + "/outbox")).Contains(queued.ToString()), "persistent queue");
                 Require(await http.GetStringAsync(url + "/file/" + queued) == "selected", "download");
                 (await http.PostAsync(url + "/saved/" + queued, null)).EnsureSuccessStatusCode();
-                Require(await http.GetStringAsync(url + "/outbox") == "{}", "save confirmation");
+                Require(!(await http.GetStringAsync(url + "/outbox")).Contains(queued.ToString()), "save confirmation");
                 db.State(queued, "Bekliyor");
                 Require((await http.GetStringAsync(url + "/outbox")).Contains(queued.ToString()), "individual retry");
                 Require(db.History.Any(item => item.Status == "Tamamlandı"), "saved history");

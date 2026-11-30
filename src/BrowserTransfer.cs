@@ -114,17 +114,36 @@ internal static partial class BrowserTransfer
                 var key = request.RouteValues["device"] as string ?? "";
                 var destination = center?.Destination(folder, key, name) ?? folder;
                 var temporary = Path.Combine(folder, $".{Guid.NewGuid():N}.upload");
+                var queueId = Guid.NewGuid();
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+                if (center is not null)
+                {
+                    center.Active.TryAdd(queueId, stop);
+                    center.Incoming[queueId] = new(queueId, key, name, 0, 0, 0, "Aktarılıyor", true);
+                }
                 try
                 {
                     await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write,
                         FileShare.None, 1024 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
-                        await CopyTracked(section.Body, stream, name, report, cancellation);
+                        await CopyTracked(section.Body, stream, name, report, stop.Token, (bytes, rate) =>
+                        {
+                            if (center is not null && !stop.IsCancellationRequested)
+                                center.Incoming[queueId] = new(queueId, key, name, bytes, 0, rate, "Aktarılıyor", true);
+                        });
+                    stop.Token.ThrowIfCancellationRequested();
                     CommitFile(temporary, destination, name);
                     received++;
                     center?.Record(key, name, "Windows’a kaydedildi");
+                    if (center is not null && center.Incoming.TryGetValue(queueId, out var saved))
+                        center.Incoming[queueId] = saved with { Total = saved.Bytes, Rate = 0, Status = "Tamamlandı" };
                 }
-                catch (OperationCanceledException) { center?.Record(key, name, "Kesildi"); throw; }
-                finally { File.Delete(temporary); }
+                catch
+                {
+                    if (center is not null && center.Incoming.TryGetValue(queueId, out var failed) && failed.Status != "İptal edildi")
+                        center.Incoming[queueId] = failed with { Rate = 0, Status = "Yeniden dene" };
+                    throw;
+                }
+                finally { center?.Active.TryRemove(queueId, out _); File.Delete(temporary); }
             }
             return received > 0 ? Results.Text(L.T("Dosyalar kaydedildi.")) : ReceiveMessage();
         });

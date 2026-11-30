@@ -13,6 +13,7 @@ internal partial class TransferWindow
     Task? accessShutdown;
     bool closingAccessPoint;
     bool guidedConnection;
+    System.Windows.Media.ImageSource? joinCode;
     static string ConnectPhoneLabel => L.IsEnglish ? "Connect iPhone" : "iPhone’u bağla";
 
     void ConfigureAccessPoint()
@@ -51,6 +52,7 @@ internal partial class TransferWindow
                     else if (args.Status == WiFiDirectAdvertisementPublisherStatus.Started)
                     {
                         accessQr.Source = MakeQr($"WIFI:T:WPA;S:{name};P:{password};;");
+                        joinCode = accessQr.Source;
                         accessQr.Visibility = Visibility.Visible;
                         accessCredentials.Text = $"{name}   ·   {password}";
                         accessStatus.Text = L.IsEnglish ? "Join Wi-Fi · Scan this QR code with the iPhone camera."
@@ -91,6 +93,7 @@ internal partial class TransferWindow
                 if (sender != accessListener || address is null) return false;
                 var first = accessAddress is null;
                 accessClients.Add(client);
+                client.ConnectionStatusChanged += AccessClientChanged;
                 client = null;
                 accessAddress = address;
                 accessStatus.Text = L.T("Cihaz bağlandı. Tarayıcıdan aktarım veya Aktarım Merkezi ile devam edin. IP {0}", address);
@@ -99,9 +102,19 @@ internal partial class TransferWindow
             if (accepted)
                 await Dispatcher.InvokeAsync(async () =>
                 {
-                    if (sender != accessListener || !browserSession.IsEnabled || browserServer is not null || applyingUpdate) return;
+                    if (sender != accessListener || !browserSession.IsEnabled || applyingUpdate) return;
                     browser.IsChecked = true;
-                    await ToggleBrowserAsync();
+                    if (browserServer is not null && !browserServer.Urls.Any(url =>
+                        Uri.TryCreate(url, UriKind.Absolute, out var endpoint) && endpoint.Host == address!.ToString()))
+                        await ToggleBrowserAsync();
+                    if (browserServer is null) await ToggleBrowserAsync();
+                    else
+                    {
+                        accessQr.Source = browserQr.Source;
+                        accessQr.Visibility = Visibility.Visible;
+                        accessStatus.Text = L.IsEnglish ? "Connection restored · Scan the transfer QR code."
+                            : "Bağlantı geri geldi · Aktarım QR kodunu okutun.";
+                    }
                 }).Task.Unwrap();
         }
         catch (Exception ex)
@@ -109,6 +122,22 @@ internal partial class TransferWindow
             await Dispatcher.InvokeAsync(() => { if (sender == accessListener) accessStatus.Text = ex.Message; });
         }
         finally { client?.Dispose(); }
+    }
+
+    void AccessClientChanged(WiFiDirectDevice device, object args)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (device.ConnectionStatus != WiFiDirectConnectionStatus.Disconnected || !accessClients.Remove(device)) return;
+            device.ConnectionStatusChanged -= AccessClientChanged;
+            _ = Task.Run(device.Dispose);
+            if (accessClients.Count != 0) return;
+            accessAddress = null;
+            accessQr.Source = joinCode;
+            accessQr.Visibility = joinCode is null ? Visibility.Collapsed : Visibility.Visible;
+            accessStatus.Text = L.IsEnglish ? "Connection lost · Waiting for iPhone to rejoin Wi-Fi."
+                : "Bağlantı kesildi · iPhone’un ağa yeniden katılması bekleniyor.";
+        });
     }
 
     async Task StopAccessPointAsync()
@@ -119,8 +148,10 @@ internal partial class TransferWindow
         var publisher = accessPoint;
         accessPoint = null;
         var clients = accessClients.ToArray();
+        foreach (var client in clients) client.ConnectionStatusChanged -= AccessClientChanged;
         accessClients.Clear();
         accessAddress = null;
+        joinCode = null;
         guidedConnection = false;
         accessQr.Source = null;
         accessQr.Visibility = Visibility.Collapsed;

@@ -8,7 +8,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
     <Compile Include="../../src/BrowserTransfer.cs;../../src/BrowserExtras.cs"/>
-    <Compile Include="../../src/CenterServer.cs;../../src/CenterStore.cs;../../src/Localization.cs;../../src/SequentialUpload.cs"/>
+    <Compile Include="../../src/CenterServer.cs;../../src/CenterStore.cs;../../src/Localization.cs;../../src/SequentialUpload.cs;../../src/QueueDownloadStream.cs"/>
     <EmbeddedResource Include="../../src/web/*" LogicalName="iFerry.%(Filename)%(Extension)"/>
   </ItemGroup>
 </Project>

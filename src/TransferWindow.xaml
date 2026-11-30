@@ -92,6 +92,9 @@
     <TextBlock Text="{local:Ui 20}" FontWeight="SemiBold" Margin="0,8"/>
     <TextBox x:Name="historyFilter" AutomationProperties.Name="{local:Ui 21}"/>
     <ListBox x:Name="transferHistory" MaxHeight="180" DisplayMemberPath="Label"/>
+    <TextBlock x:Name="queueHeading" FontWeight="SemiBold" Margin="0,12,0,4"/>
+    <ListBox x:Name="combinedQueue" MaxHeight="220" DisplayMemberPath="Label"/>
+    <WrapPanel Margin="0,4"><Button x:Name="queueRetry"/><Button x:Name="queueCancel" Margin="6,0"/></WrapPanel>
    </StackPanel>
   </StackPanel></Border>
   <Border Background="#192630" CornerRadius="14" BorderBrush="#324955" BorderThickness="1" Padding="20">

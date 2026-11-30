@@ -22,6 +22,26 @@ internal partial class TransferWindow
     {
         diagnosis.Text = ClosedText;
         ConfigureAutomation();
+        queueHeading.Text = L.IsEnglish ? "Incoming and outgoing transfers" : "Gelen ve giden aktarımlar";
+        queueRetry.Content = L.T("Yeniden dene");
+        queueCancel.Content = L.IsEnglish ? "Cancel transfer" : "Aktarımı iptal et";
+        queueCancel.Click += (_, _) => CenterAction(() =>
+        {
+            if (combinedQueue.SelectedItem is QueueProgress row && row.Status is not ("Tamamlandı" or "Gönderildi"))
+                center?.Cancel(row.Id);
+            RefreshCombinedQueue();
+        });
+        queueRetry.Click += (_, _) => CenterAction(() =>
+        {
+            if (center is null || combinedQueue.SelectedItem is not QueueProgress row || center.Active.ContainsKey(row.Id)) return;
+            if (row.Receiving)
+            {
+                if (row.Status == "İptal edildi") center.Incoming[row.Id] = row with { Status = "Yeniden dene", Rate = 0 };
+                diagnosis.Text = L.IsEnglish ? "On iPhone, retry or select the same file again." : "iPhone’da yeniden deneyin veya aynı dosyayı tekrar seçin.";
+            }
+            else center.State(row.Id, "Bekliyor");
+            RefreshCombinedQueue();
+        });
         var centerLifetime = new CancellationTokenSource();
         Loaded += (_, _) => _ = ListenExplorer(centerLifetime.Token);
         Closed += (_, _) =>
@@ -70,7 +90,7 @@ internal partial class TransferWindow
             if (outgoing.SelectedItem is Outgoing q && q.State != "Aktarılıyor") center!.State(q.Id, "Bekliyor");
             RefreshCenter();
         });
-        timer.Tick += (_, _) => CenterAction(RefreshCenter);
+        timer.Tick += (_, _) => CenterAction(() => { RefreshCenter(); RefreshCombinedQueue(); });
     }
 
     async Task SetCenterAsync(bool start)
@@ -104,6 +124,21 @@ internal partial class TransferWindow
     {
         center!.Enqueue(d.Key, paths, keepCopy.IsChecked == true); RefreshCenter();
     });
+    void RefreshCombinedQueue()
+    {
+        if (center is null) { combinedQueue.ItemsSource = null; return; }
+        var devices = center.Devices.ToDictionary(d => d.Key, d => d.Name);
+        var rows = center.Outbox.Select(item =>
+            center.Progress.TryGetValue(item.Id, out var progress) ? progress :
+                new QueueProgress(item.Id, item.Device, item.Name,
+                    item.State is "Gönderildi" or "Tamamlandı" ? item.Size : 0, item.Size, 0, item.State, false))
+            .Concat(center.Incoming.Values.OrderBy(row => row.Name))
+            .Select(row => row with { Device = devices.GetValueOrDefault(row.Device, "") }).ToArray();
+        if (combinedQueue.ItemsSource is QueueProgress[] old && old.SequenceEqual(rows)) return;
+        var selected = (combinedQueue.SelectedItem as QueueProgress)?.Id;
+        combinedQueue.ItemsSource = rows;
+        combinedQueue.SelectedItem = rows.FirstOrDefault(row => row.Id == selected);
+    }
     void ReloadPhones(string? selected = null)
     {
         phone.ItemsSource = center!.Devices;

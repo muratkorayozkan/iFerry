@@ -27,6 +27,7 @@ internal static partial class BrowserTransfer
             var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{fingerprint.ToUpperInvariant()}\n{size}\n{name}")));
             var destination = store.Destination(folder, device, name);
             var key = device + identity;
+            var id = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(key))[..16]);
             var part = Path.Combine(folder, "." + key + ".upload");
             var receipt = Path.Combine(store.Cache, device, identity + ".sequential");
             var checkpoint = receipt + ".offset";
@@ -34,6 +35,8 @@ internal static partial class BrowserTransfer
             await gate.WaitAsync(ct);
             try
             {
+                if (store.Incoming.TryGetValue(id, out var existing) && existing.Status == "İptal edildi")
+                    return Results.Conflict();
                 if (File.Exists(receipt))
                 {
                     var saved = await File.ReadAllTextAsync(receipt, ct);
@@ -54,6 +57,11 @@ internal static partial class BrowserTransfer
                 int length = (int)request.ContentLength.Value;
                 if (offset != current || length > size - current || (length == 0 && size != current))
                     return Results.Conflict();
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                if (!store.Active.TryAdd(id, stop)) return Results.Conflict();
+                ct = stop.Token;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                store.Incoming[id] = new(id, device, name, current, size, existing?.Rate ?? 0, "Aktarılıyor", true);
                 var chunk = new byte[length];
                 await request.Body.ReadExactlyAsync(chunk, ct);
                 if (!hash.Equals(Convert.ToHexString(SHA256.HashData(chunk)), StringComparison.OrdinalIgnoreCase))
@@ -66,6 +74,9 @@ internal static partial class BrowserTransfer
                     catch { stream.SetLength(current); throw; }
                 }
                 current += length;
+                ct.ThrowIfCancellationRequested();
+                store.Incoming[id] = new(id, device, name, current, size,
+                    length / Math.Max(.001, clock.Elapsed.TotalSeconds), "Aktarılıyor", true);
                 Directory.CreateDirectory(Path.GetDirectoryName(receipt)!);
                 await File.WriteAllTextAsync(checkpoint + ".tmp", current.ToString(System.Globalization.CultureInfo.InvariantCulture), ct);
                 File.Move(checkpoint + ".tmp", checkpoint, true);
@@ -86,11 +97,18 @@ internal static partial class BrowserTransfer
                     catch (IOException) when (File.Exists(target)) { File.Delete(receipt); continue; }
                     File.Delete(checkpoint);
                     store.Record(device, filename, "Windows’a kaydedildi");
+                    store.Incoming[id] = new(id, device, filename, size, size, 0, "Tamamlandı", true);
                     report?.Invoke($"{filename} · {L.T("Tamamlandı")}");
                     return Results.Json(new { offset = current, done = true });
                 }
             }
-            finally { gate.Release(); }
+            catch (OperationCanceledException)
+            {
+                if (store.Incoming.TryGetValue(id, out var row) && row.Status != "İptal edildi")
+                    store.Incoming[id] = row with { Status = "Yeniden dene", Rate = 0 };
+                throw;
+            }
+            finally { store.Active.TryRemove(id, out _); gate.Release(); }
         });
     }
 }

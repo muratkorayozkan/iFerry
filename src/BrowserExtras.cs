@@ -117,7 +117,8 @@ internal static partial class BrowserTransfer
         ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png", ".webp" => "image/webp", _ => null
     };
 
-    static async Task CopyTracked(Stream input, Stream output, string name, Action<string>? report, CancellationToken ct)
+    static async Task CopyTracked(Stream input, Stream output, string name, Action<string>? report, CancellationToken ct,
+        Action<long, double>? progress = null)
     {
         var clock = Stopwatch.StartNew();
         long bytes = 0, last = -500;
@@ -132,10 +133,12 @@ internal static partial class BrowserTransfer
                 if (clock.ElapsedMilliseconds - last >= 300)
                 {
                     report?.Invoke($"{name} · {bytes:N0} {L.T("bayt")} · {bytes / Math.Max(.001, clock.Elapsed.TotalSeconds) / 1048576:F1} MiB/s");
+                    progress?.Invoke(bytes, bytes / Math.Max(.001, clock.Elapsed.TotalSeconds));
                     last = clock.ElapsedMilliseconds;
                 }
             }
             report?.Invoke($"{name} · {bytes:N0} {L.T("bayt")} · {L.T("Tamamlandı")}");
+            progress?.Invoke(bytes, 0);
         }
         catch { report?.Invoke($"{name} · {L.T("Kesildi")}"); throw; }
     }

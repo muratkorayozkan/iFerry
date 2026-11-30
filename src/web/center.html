@@ -84,14 +84,20 @@ let pending=Promise.resolve();
 pick.onchange=()=>{for(const file of pick.files)pending=pending.then(addFile(file));pick.value='';};
 async function list(){
   try{
-    const items=await (await request('/outbox')).json();inbox.replaceChildren();
-    for(const [label,id] of Object.entries(items)){
+    const items=await (await request('/outbox-status')).json();
+    const signature=JSON.stringify(items);
+    if(signature===inbox.dataset.signature)return;
+    inbox.dataset.signature=signature;
+    inbox.replaceChildren();
+    for(const {name,id,status,cancelled} of items){
       const row=document.createElement('li'),a=document.createElement('a');
-      a.textContent=label.split(' · ').slice(0,-1).join(' · ');a.href=base+'/file/'+id;
-      row.append(a);inbox.append(row);
+      a.textContent=name;a.href=base+'/file/'+id;
+      row.append(cancelled?document.createTextNode(name):a,document.createTextNode(' · '+status));
+      inbox.append(row);
     }
     if(!inbox.children.length)inbox.textContent='Bekleyen dosya yok.';
-  }catch(e){inbox.textContent=e.message;}
+  }catch(e){delete inbox.dataset.signature;inbox.textContent='Bağlantı kesildi · Yeniden bağlanılıyor…';}
 }
-refresh.onclick=list;list();
+refresh.onclick=list;window.addEventListener('online',list);
+setInterval(()=>{if(!document.hidden)list();},3000);list();
 </script></html>

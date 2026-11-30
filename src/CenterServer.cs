@@ -23,7 +23,6 @@ internal static partial class BrowserTransfer
         var (app, _) = CreateSession(ip, port: port);
         const string route = "/{device}";
         var finishing = Enumerable.Range(0, 32).Select(_ => new SemaphoreSlim(1)).ToArray();
-        var active = new ConcurrentDictionary<Guid, byte>();
         var page = Resource("center.html");
         var hashing = Resource("sha256.min.js");
         var license = Resource("SHA256-LICENSE.txt");
@@ -52,29 +51,40 @@ internal static partial class BrowserTransfer
         app.MapGet(route + "/hash.js", () => Results.Text(hashing, "application/javascript"));
         app.MapGet(route + "/license", () => Results.Text(license));
         app.MapGet(route + "/outbox", (string device) => Results.Json(store.Items(device)
-            .Where(q => q.State != "Tamamlandı").ToDictionary(q => $"{q.Name} · {q.Id:N}", q => q.Id)));
-        app.MapGet(route + "/file/{id:guid}", (string device, Guid id, HttpContext ctx) =>
+            .Where(q => q.State is not ("Tamamlandı" or "İptal edildi")).ToDictionary(q => $"{q.Name} · {q.Id:N}", q => q.Id)));
+        app.MapGet(route + "/outbox-status", (string device) => Results.Json(store.Items(device)
+            .Where(q => q.State != "Tamamlandı").Select(q => new { q.Id, q.Name, q.Size,
+                Cancelled = q.State == "İptal edildi",
+                Status = L.T(q.State switch { "Aktarılıyor" => "İndiriliyor", "Bekliyor" => "Hazır", _ => q.State }) })));
+        app.MapMethods(route + "/file/{id:guid}", ["GET", "HEAD"], async (string device, Guid id, HttpContext ctx) =>
         {
             var q = store.Items(device).FirstOrDefault(item => item.Id == id);
-            if (q is null) return Results.NotFound();
+            if (q is null || q.State == "İptal edildi") { await Results.NotFound().ExecuteAsync(ctx); return; }
             var copy = q.Copy is not null && File.Exists(q.Copy);
             var file = new FileInfo(copy ? q.Copy! : q.Path);
             if (!file.Exists || file.Length != q.Size || (!copy && file.LastWriteTimeUtc.Ticks != q.Modified))
-            { store.State(id, "Kaynak değişti"); return Results.Conflict(); }
-            if (!active.TryAdd(id, 0)) return Results.Conflict();
-            return Results.Stream(async output =>
+            { store.State(id, "Kaynak değişti"); await Results.Conflict().ExecuteAsync(ctx); return; }
+            var etag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{id:N}-{q.Size:X}-{q.Modified:X}-{(copy ? 1 : 0)}\"");
+            ctx.Response.Headers.CacheControl = "private, no-cache";
+            if (HttpMethods.IsHead(ctx.Request.Method))
             {
-                try
-                {
-                    ctx.Response.ContentLength = q.Size;
-                    store.State(id, "Aktarılıyor");
-                    using var input = file.OpenRead();
-                    await CopyTracked(input, output, q.Name, report, ctx.RequestAborted);
-                    store.State(id, "Gönderildi");
-                }
-                catch { store.State(id, "Yeniden dene"); throw; }
-                finally { active.TryRemove(id, out _); }
-            }, "application/octet-stream", q.Name);
+                await Results.File(file.FullName, "application/octet-stream", q.Name, entityTag: etag, enableRangeProcessing: true).ExecuteAsync(ctx);
+                return;
+            }
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
+            if (!store.Active.TryAdd(id, stop)) { await Results.Conflict().ExecuteAsync(ctx); return; }
+            using var abort = stop.Token.Register(ctx.Abort);
+            try
+            {
+                store.State(id, "Aktarılıyor");
+                await using var input = new QueueDownloadStream(file.OpenRead(), store, q);
+                await Results.File(input, "application/octet-stream", q.Name, entityTag: etag, enableRangeProcessing: true).ExecuteAsync(ctx);
+                if (store.Items(device).Any(item => item.Id == id && item.State == "İptal edildi")) return;
+                store.State(id, !ctx.RequestAborted.IsCancellationRequested && ctx.Response.StatusCode is 200 or 206 && input.EndOffset == q.Size
+                    ? "Gönderildi" : "Yeniden dene");
+            }
+            catch { if (!store.Items(device).Any(item => item.Id == id && item.State == "İptal edildi")) store.State(id, "Yeniden dene"); throw; }
+            finally { store.Active.TryRemove(id, out _); store.Progress.TryRemove(id, out _); }
         });
         app.MapPost(route + "/saved/{id:guid}", (string device, Guid id) =>
         {

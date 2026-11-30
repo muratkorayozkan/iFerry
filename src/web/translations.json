@@ -143,5 +143,9 @@
   "Windows dosyayı kaydediyor…": "Windows is saving the file…",
   "Bağlantı kesildi": "Connection interrupted",
   "Güncelleme Aktarım Merkezi’ni kapatır. Devam eden aktarımların bitmesini bekleyin.": "Updating closes Transfer Center. Wait for any active transfers to finish.",
-  "Dosya kimliği hesaplanıyor…": "Calculating file identity…"
+  "Dosya kimliği hesaplanıyor…": "Calculating file identity…",
+  "İndiriliyor": "Downloading",
+  "Hazır": "Ready",
+  "İptal edildi": "Cancelled",
+  "Bağlantı kesildi · Yeniden bağlanılıyor…": "Connection lost · Reconnecting…"
 }

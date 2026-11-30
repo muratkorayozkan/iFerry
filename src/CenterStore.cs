@@ -1,4 +1,5 @@
 using System.IO;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -15,6 +16,18 @@ internal sealed record Outgoing(Guid Id, string Device, string Path, long Size, 
 
 internal sealed class CenterStore : IDisposable
 {
+    internal readonly ConcurrentDictionary<Guid, CancellationTokenSource> Active = new();
+    internal readonly ConcurrentDictionary<Guid, QueueProgress> Progress = new();
+    internal readonly ConcurrentDictionary<Guid, QueueProgress> Incoming = new();
+    internal Outgoing[] Outbox { get { lock (gate) return queue.ToArray(); } }
+
+    internal void Cancel(Guid id)
+    {
+        if (Outbox.Any(item => item.Id == id)) State(id, "İptal edildi");
+        if (Incoming.TryGetValue(id, out var row)) Incoming[id] = row with { Status = "İptal edildi" };
+        if (Active.TryGetValue(id, out var request))
+            try { request.Cancel(); } catch (ObjectDisposedException) { }
+    }
     public const int KeepDays = 7;
     readonly FileStream owner;
     readonly object gate = new();
