@@ -1,7 +1,7 @@
 <!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iFerry Aktarım Merkezi</title>
 <style>body{font:17px system-ui;background:#101820;color:#ebf2f4;max-width:42rem;margin:auto;padding:1.2rem}section{background:#192630;border-radius:14px;padding:1rem;margin:1rem 0}button,input,a{font:inherit;margin:.4rem}button{background:#91e4ca;color:#102321;padding:.5rem;border:0;border-radius:6px}a{color:#91e4ca}li{overflow-wrap:anywhere;padding:.3rem}</style>
-<h1>Aktarım Merkezi</h1><section><h2>Windows’a gönder</h2><label><input id="resumeUpload" type="checkbox"> Kesintiden sonra devam edebilsin</label><input id="pick" type="file" multiple><ul id="jobs"></ul><p>Kesintiden sonra aynı dosyayı seçin. Doğrulanan parçalar 7 gün saklanır.</p></section>
+<h1>Aktarım Merkezi</h1><section><h2>Windows’a gönder</h2><input id="pick" type="file" multiple><ul id="jobs"></ul><p>Kesintiden sonra aynı dosyayı seçin. Doğrulanan parçalar 7 gün saklanır.</p></section>
 <section><h2>Windows’tan al</h2><button id="refresh">Listeyi yenile</button><ul id="inbox"></ul></section>
 <section><form method="post"><label>Metin veya bağlantı <textarea name="text" maxlength="32768" required></textarea></label><button>Windows’a gönder</button></form></section>
 <script>
@@ -27,35 +27,61 @@ function streamFile(file,status){
     xhr.send(body);
   });
 }
-function addFile(file,resumable){
+function addFile(file){
   const row=document.createElement('li'), status=document.createElement('span'), retry=document.createElement('button');
   row.append(document.createTextNode(file.name+' · '),status,retry);jobs.append(row);
   retry.textContent='Yeniden dene';retry.hidden=true;
+  let fingerprint;
   async function upload(){
     retry.hidden=true;
+    const id='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{
+      const n=crypto.getRandomValues(new Uint8Array(1))[0]&15;
+      return (c==='x'?n:(n&3)|8).toString(16);
+    });
+    const activity='/activity/'+id;
+    let pulse;
     try{
-      if(!resumable){
+      await request(activity+'?done=false',{method:'POST'});
+      pulse=setInterval(()=>request(activity+'?done=false',{method:'POST'}).catch(()=>{}),5000);
+      if(file.size < 4194304 && !file.type.startsWith('video/')){
         await streamFile(file,status);
         status.textContent='Tamamlandı';
         return;
       }
       await loaded;
-      const parts=[], step=4194304;
-      for(let offset=0;offset<file.size;offset+=step){
-        const bytes=await file.slice(offset,offset+step).arrayBuffer(), hash=sha256(bytes);
-        if((await (await request('/has/'+hash)).text())==='0') await request('/parts/'+hash,{method:'POST',body:bytes});
-        parts.push(hash);
-        status.textContent=Math.min(offset+step,file.size).toLocaleString()+' / '+file.size.toLocaleString()+' bayt';
+      const step=4194304;
+      if(!fingerprint){
+        const identity=sha256.create();
+        status.textContent='Dosya kimliği hesaplanıyor…';
+        for(let offset=0;offset<file.size;offset+=step){
+          identity.update(await file.slice(offset,offset+step).arrayBuffer());
+        }
+        fingerprint=identity.hex();
       }
-      status.textContent='Windows dosyayı doğruluyor ve kaydediyor…';
-      await request('/finish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:file.name,size:file.size,parts})});
+      const path='/video/'+fingerprint;
+      async function write(offset,bytes){
+        const params=new URLSearchParams({name:file.name,size:file.size,offset,hash:sha256(bytes)});
+        return await (await request(path+'?'+params,{method:'POST',body:bytes})).json();
+      }
+      let state=await write(-1,new ArrayBuffer(0));
+      while(!state.done){
+        const offset=state.offset, bytes=await file.slice(offset,offset+step).arrayBuffer();
+        status.textContent=offset+bytes.byteLength===file.size
+          ? 'Windows dosyayı doğruluyor ve kaydediyor…'
+          : 'Aktarılıyor'+' · '+offset.toLocaleString()+' / '+file.size.toLocaleString()+' bayt';
+        state=await write(offset,bytes);
+      }
       status.textContent='Tamamlandı';
     }catch(e){status.textContent='Kesildi · '+e.message;retry.hidden=false;}
+    finally{
+      clearInterval(pulse);
+      try{await request(activity+'?done=true',{method:'POST'});}catch{}
+    }
   }
   retry.onclick=upload;status.textContent='Bekliyor';return upload;
 }
 let pending=Promise.resolve();
-pick.onchange=()=>{for(const file of pick.files)pending=pending.then(addFile(file,resumeUpload.checked));pick.value='';};
+pick.onchange=()=>{for(const file of pick.files)pending=pending.then(addFile(file));pick.value='';};
 async function list(){
   try{
     const items=await (await request('/outbox')).json();inbox.replaceChildren();

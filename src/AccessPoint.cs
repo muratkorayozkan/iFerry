@@ -12,11 +12,16 @@ internal partial class TransferWindow
     IPAddress? accessAddress;
     Task? accessShutdown;
     bool closingAccessPoint;
+    bool guidedConnection;
+    static string ConnectPhoneLabel => L.IsEnglish ? "Connect iPhone" : "iPhone’u bağla";
 
     void ConfigureAccessPoint()
     {
+        accessToggle.Content = ConnectPhoneLabel;
         accessToggle.Click += async (_, _) =>
         {
+            if (accessPoint is not null && guidedConnection && browserServer is not null && browserSession.IsEnabled)
+                await ToggleBrowserAsync();
             if (browserServer is not null || downloadServer is not null || centerServer is not null ||
                 !browserSession.IsEnabled || !send.IsEnabled || !centerToggle.IsEnabled)
             {
@@ -29,6 +34,7 @@ internal partial class TransferWindow
                 var name = "iFerry-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(3));
                 var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
                 var publisher = new WiFiDirectAdvertisementPublisher();
+                guidedConnection = true;
                 accessPoint = publisher;
                 publisher.Advertisement.IsAutonomousGroupOwnerEnabled = true;
                 publisher.Advertisement.LegacySettings.IsEnabled = true;
@@ -47,7 +53,8 @@ internal partial class TransferWindow
                         accessQr.Source = MakeQr($"WIFI:T:WPA;S:{name};P:{password};;");
                         accessQr.Visibility = Visibility.Visible;
                         accessCredentials.Text = $"{name}   ·   {password}";
-                        accessStatus.Text = L.T("iPhone kamerasıyla Wi-Fi QR kodunu okutun ve ağa katılın.");
+                        accessStatus.Text = L.IsEnglish ? "Join Wi-Fi · Scan this QR code with the iPhone camera."
+                            : "Ağa katıl · Bu QR kodunu iPhone kamerasıyla okutun.";
                     }
                 });
                 accessListener = new WiFiDirectConnectionListener();
@@ -79,14 +86,23 @@ internal partial class TransferWindow
             var address = client.GetConnectionEndpointPairs().Select(pair => pair.LocalHostName?.CanonicalName)
                 .Select(value => IPAddress.TryParse(value, out var parsed) ? parsed : null)
                 .FirstOrDefault(ip => ip?.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
-            await Dispatcher.InvokeAsync(() =>
+            var accepted = await Dispatcher.InvokeAsync(() =>
             {
-                if (sender != accessListener || address is null) return;
+                if (sender != accessListener || address is null) return false;
+                var first = accessAddress is null;
                 accessClients.Add(client);
                 client = null;
                 accessAddress = address;
                 accessStatus.Text = L.T("Cihaz bağlandı. Tarayıcıdan aktarım veya Aktarım Merkezi ile devam edin. IP {0}", address);
+                return first && guidedConnection;
             });
+            if (accepted)
+                await Dispatcher.InvokeAsync(async () =>
+                {
+                    if (sender != accessListener || !browserSession.IsEnabled || browserServer is not null || applyingUpdate) return;
+                    browser.IsChecked = true;
+                    await ToggleBrowserAsync();
+                }).Task.Unwrap();
         }
         catch (Exception ex)
         {
@@ -105,10 +121,11 @@ internal partial class TransferWindow
         var clients = accessClients.ToArray();
         accessClients.Clear();
         accessAddress = null;
+        guidedConnection = false;
         accessQr.Source = null;
         accessQr.Visibility = Visibility.Collapsed;
         accessCredentials.Clear();
-        accessToggle.Content = L.T("Geçici Wi-Fi ağı aç");
+        accessToggle.Content = ConnectPhoneLabel;
         accessToggle.IsEnabled = false;
         accessStatus.Text = L.T("Geçici Wi-Fi ağı kapatılıyor…");
         accessShutdown = Task.Run(() =>

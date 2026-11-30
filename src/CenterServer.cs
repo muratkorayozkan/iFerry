@@ -38,6 +38,17 @@ internal static partial class BrowserTransfer
             await next();
         });
         ConfigureUpload(app, route, folder, report, receiveText, page, store);
+        ConfigureSequentialUpload(app, route, store, folder, report);
+        app.MapPost(route + "/activity/{id:guid}", (string device, Guid id, bool done) =>
+        {
+            lock (transferGate)
+            {
+                var key = device + id.ToString("N");
+                if (done) uploadLeases.Remove(key);
+                else uploadLeases[key] = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+            return Results.NoContent();
+        });
         app.MapGet(route + "/hash.js", () => Results.Text(hashing, "application/javascript"));
         app.MapGet(route + "/license", () => Results.Text(license));
         app.MapGet(route + "/outbox", (string device) => Results.Json(store.Items(device)
@@ -71,6 +82,7 @@ internal static partial class BrowserTransfer
             if (item is null) return Results.NotFound();
             if (item.State is not ("Gönderildi" or "Tamamlandı")) return Results.Conflict();
             store.State(id, "Tamamlandı");
+            report?.Invoke($"{item.Name} · {(L.IsEnglish ? "Saved to iPhone" : "iPhone’a kaydedildi")}");
             return Results.Ok();
         });
         string Part(string device, string hash) => Path.Combine(store.Cache, device, hash.ToUpperInvariant() + ".part");

@@ -46,6 +46,7 @@ internal partial class TransferWindow : Window
     (string Stage, string Tag)? pendingUpdate;
     bool installing;
     bool applyingUpdate;
+    bool installQueued;
 
     public TransferWindow()
     {
@@ -90,9 +91,17 @@ internal partial class TransferWindow : Window
         setup.Click += async (_, _) => await ConfigureAsync();
         timer.Tick += (_, _) => RefreshState();
         update.Click += async (_, _) => await HandleUpdate(true);
+        timer.Tick += async (_, _) => { if (installQueued && update.IsEnabled) await HandleUpdate(false); };
         Loaded += async (_, _) =>
         {
             RefreshState();
+            var updateError = Path.Combine(AppContext.BaseDirectory, "iFerry-update-error.txt");
+            if (File.Exists(updateError))
+            {
+                try { ShowNotice(L.IsEnglish ? "Update failed" : "Güncelleme başarısız", File.ReadAllText(updateError)); File.Delete(updateError); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
             timer.Start();
             var args = Environment.GetCommandLineArgs().Skip(1).Where(arg => arg != "--tray").ToArray();
             if (args.Length > 0)
@@ -114,6 +123,13 @@ internal partial class TransferWindow : Window
             {
                 if (pendingUpdate is { } pending)
                 {
+                    if (installQueued && manual)
+                    {
+                        installQueued = false;
+                        update.Content = L.T("Yeniden başlat ve güncelle");
+                        updateStatus.Text = L.T("{0} kuruluma hazır.", pending.Tag);
+                        return;
+                    }
                     if (accessShutdown is not null || !accessToggle.IsEnabled ||
                         !centerToggle.IsEnabled || !browserSession.IsEnabled ||
                         !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled)
@@ -121,7 +137,7 @@ internal partial class TransferWindow : Window
                         var busy = L.IsEnglish ? "An operation is still running. Wait for it to finish, then try again."
                             : "Bir işlem hâlâ sürüyor. Tamamlandığında güncellemeyi yeniden başlatın.";
                         updateStatus.Text = busy;
-                        ShowNotice(L.T("Güncelleme hazır"), busy);
+                        if (manual) ShowNotice(L.T("Güncelleme hazır"), busy);
                         return;
                     }
                     var prompt = L.T("{0} yüklensin ve iFerry yeniden başlatılsın mı?", pending.Tag);
@@ -130,7 +146,16 @@ internal partial class TransferWindow : Window
                         prompt += "\n\n" + (L.IsEnglish
                             ? "Updating closes open transfer sessions and temporary Wi-Fi. Wait for transfers to finish before continuing."
                             : "Güncelleme açık aktarım oturumlarını ve geçici Wi-Fi ağını kapatır. Devam etmeden önce aktarımların bitmesini bekleyin.");
-                    if (!ShowNotice(L.T("Güncelleme hazır"), prompt, L.T("Güncelle"))) return;
+                    if (!installQueued && !ShowNotice(L.T("Güncelleme hazır"), prompt,
+                        L.IsEnglish ? "Install when transfers finish" : "Aktarımlar bitince kur")) return;
+                    if (!BrowserTransfer.TryDrainTransfers())
+                    {
+                        installQueued = true;
+                        update.Content = L.IsEnglish ? "Cancel scheduled update" : "Planlanan güncellemeyi iptal et";
+                        updateStatus.Text = L.IsEnglish ? "Waiting for transfers to finish…" : "Aktarımların bitmesi bekleniyor…";
+                        return;
+                    }
+                    installQueued = false;
                     IsEnabled = false;
                     if (browserServer is not null) await ToggleBrowserAsync();
                     if (downloadServer is not null) await ToggleDownloadAsync();
@@ -160,7 +185,13 @@ internal partial class TransferWindow : Window
                 if (pendingUpdate is not null) update.Content = L.T("Yeniden başlat ve güncelle");
             }
             catch (Exception ex) { updateStatus.Text = manual ? ex.Message : L.T("Güncelleme denetlenemedi."); }
-            finally { applyingUpdate = false; IsEnabled = true; update.IsEnabled = true; }
+            finally
+            {
+                if (!installing) BrowserTransfer.ResumeTransfers();
+                applyingUpdate = false;
+                IsEnabled = true;
+                update.IsEnabled = true;
+            }
         }
     }
 
@@ -178,6 +209,13 @@ internal partial class TransferWindow : Window
                 browserSession.Content = L.T("Oturumu başlat");
                 browserAddress.Visibility = browserQr.Visibility = Visibility.Collapsed;
                 browserStatus.Text = L.T("Oturum kapatıldı.");
+                if (guidedConnection && accessAddress is not null)
+                {
+                    accessQr.Source = null;
+                    accessQr.Visibility = Visibility.Collapsed;
+                    accessStatus.Text = L.IsEnglish ? "Transfer session closed. Temporary Wi-Fi is still open."
+                        : "Aktarım oturumu kapatıldı. Geçici Wi-Fi ağı açık.";
+                }
                 return;
             }
             var ip = TransferAddress();
@@ -191,6 +229,14 @@ internal partial class TransferWindow : Window
             browserAddress.Visibility = Visibility.Visible;
             browserQr.Source = MakeQr(browserAddress.Text);
             browserQr.Visibility = Visibility.Visible;
+            if (guidedConnection && accessAddress is not null)
+            {
+                accessQr.Source = browserQr.Source;
+                accessQr.Visibility = Visibility.Visible;
+                accessCredentials.Clear();
+                accessStatus.Text = L.IsEnglish ? "Open transfer · Scan the new QR code on iPhone."
+                    : "Aktarımı aç · iPhone’da yeni QR kodunu okutun.";
+            }
             browserStatus.Text = L.T("Oturum açık. Dosyalar iFerry klasörüne kaydedilir.");
         }
         catch (Exception ex) { browserStatus.Text = ex.Message; }

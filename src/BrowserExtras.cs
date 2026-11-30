@@ -8,6 +8,25 @@ using Microsoft.AspNetCore.Http;
 internal static partial class BrowserTransfer
 {
     const int ChunkSize = 4 * 1024 * 1024;
+    static int activeRequests;
+    static long lastActivity;
+    static readonly object transferGate = new();
+    static bool draining;
+    static readonly Dictionary<string, long> uploadLeases = new(StringComparer.Ordinal);
+    internal static bool TryDrainTransfers()
+    {
+        lock (transferGate)
+        {
+            foreach (var id in uploadLeases.Where(entry => Stopwatch.GetElapsedTime(entry.Value) >= TimeSpan.FromSeconds(20)).Select(entry => entry.Key).ToArray())
+                uploadLeases.Remove(id);
+            if (activeRequests != 0 || uploadLeases.Count != 0 ||
+                (lastActivity != 0 && Stopwatch.GetElapsedTime(lastActivity) < TimeSpan.FromSeconds(8)))
+                return false;
+            draining = true;
+            return true;
+        }
+    }
+    internal static void ResumeTransfers() { lock (transferGate) draining = false; }
 
     sealed class Upload(string name, long size, string folder)
     {

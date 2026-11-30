@@ -34,6 +34,29 @@ internal static partial class BrowserTransfer
             options.Limits.MaxRequestBodySize = Limit;
         });
         var server = builder.Build();
+        server.Use(async (context, next) =>
+        {
+            var path = context.Request.Path.Value ?? "";
+            bool transfer = HttpMethods.IsPost(context.Request.Method) ||
+                (HttpMethods.IsGet(context.Request.Method) &&
+                 (path.Contains("/file/", StringComparison.Ordinal) ||
+                  path.IndexOf('/', 1) < 0));
+            if (!transfer) { await next(); return; }
+            lock (transferGate)
+            {
+                if (draining) { context.Response.StatusCode = 503; return; }
+                activeRequests++;
+            }
+            try { await next(); }
+            finally
+            {
+                lock (transferGate)
+                {
+                    lastActivity = System.Diagnostics.Stopwatch.GetTimestamp();
+                    activeRequests--;
+                }
+            }
+        });
         var route = "/" + (pairing ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(24)));
         return (server, route);
     }

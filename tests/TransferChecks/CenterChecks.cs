@@ -16,6 +16,17 @@ internal static class CenterChecks
         var hash = Convert.ToHexString(SHA256.HashData(chunk));
         var final = new byte[] { 1, 2, 3 };
         var finalHash = Convert.ToHexString(SHA256.HashData(final));
+        const int sequentialBlocks = 512;
+        var sequentialSize = (long)chunk.Length * sequentialBlocks + final.Length;
+        using var expectedSequential = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (int i = 0; i < sequentialBlocks; i++) expectedSequential.AppendData(chunk);
+        expectedSequential.AppendData(final);
+        var fingerprint = Convert.ToHexString(expectedSequential.GetHashAndReset());
+        async Task<HttpResponseMessage> WriteVideo(string url, long offset, byte[] bytes, string digest)
+        {
+            using var content = new ByteArrayContent(bytes);
+            return await http.PostAsync($"{url}/video/{fingerprint}?name=direct.bin&size={sequentialSize}&offset={offset}&hash={digest}", content);
+        }
         Guid queued;
         using (var db = new CenterStore(root))
         {
@@ -37,6 +48,8 @@ internal static class CenterChecks
                 Require(await http.GetStringAsync(phoneB + "/outbox") == "{}", "isolated queue");
                 Require((await http.GetAsync(phoneB + "/file/" + queued)).StatusCode == HttpStatusCode.NotFound, "isolated file");
                 (await http.PostAsync(url + "/parts/" + hash, new ByteArrayContent(chunk))).EnsureSuccessStatusCode();
+                using var initial = await WriteVideo(url, 0, chunk, hash);
+                initial.EnsureSuccessStatusCode();
                 Require(await http.GetStringAsync(phoneB + "/has/" + hash) == "0", "isolated partial");
             }
             finally { await app.StopAsync(); await app.DisposeAsync(); }
@@ -49,6 +62,24 @@ internal static class CenterChecks
                 var url = app.Urls.Single() + "/" + first.Key;
                 var phoneB = app.Urls.Single() + "/" + second.Key;
                 Require(await http.GetStringAsync(url + "/has/" + hash) == "1", "restart resume");
+                using var probe = await WriteVideo(url, -1, [], hash);
+                probe.EnsureSuccessStatusCode();
+                Require((await probe.Content.ReadAsStringAsync()).Contains(chunk.Length.ToString()), "sequential checkpoint survived restart");
+                using var invalid = await WriteVideo(url, chunk.Length, final, hash);
+                Require(invalid.StatusCode == HttpStatusCode.BadRequest, "sequential checksum rejection");
+                for (int i = 1; i < sequentialBlocks; i++)
+                {
+                    using var next = await WriteVideo(url, (long)i * chunk.Length, chunk, hash);
+                    next.EnsureSuccessStatusCode();
+                }
+                var finalOffset = (long)chunk.Length * sequentialBlocks;
+                using var commit = await WriteVideo(url, finalOffset, final, finalHash);
+                commit.EnsureSuccessStatusCode();
+                using var replay = await WriteVideo(url, finalOffset, final, finalHash);
+                replay.EnsureSuccessStatusCode();
+                using (var direct = File.OpenRead(Path.Combine(inbox, "direct.bin")))
+                    Require(Convert.ToHexString(SHA256.HashData(direct)) == fingerprint, "sequential file hash");
+                Require(Directory.GetFiles(inbox, "direct*").Length == 1, "no duplicate on lost reply");
                 Require((await http.PostAsync(url + "/parts/" + finalHash, new ByteArrayContent([0]))).StatusCode == HttpStatusCode.BadRequest, "hash rejection");
                 (await http.PostAsync(url + "/parts/" + finalHash, new ByteArrayContent(final))).EnsureSuccessStatusCode();
                 var parts = Enumerable.Repeat(hash, 256).Append(finalHash).ToArray();
@@ -76,10 +107,22 @@ internal static class CenterChecks
                 db.Revoke(first.Key);
                 Require((await http.GetAsync(url)).StatusCode == HttpStatusCode.NotFound, "revoked device");
                 Require((await http.GetAsync(phoneB)).IsSuccessStatusCode, "other device remains");
+                var activity = $"{phoneB}/activity/{Guid.NewGuid()}";
+                (await http.PostAsync(activity + "?done=false", null)).EnsureSuccessStatusCode();
+                Require(!BrowserTransfer.TryDrainTransfers(), "update waits for transfer");
+                (await http.PostAsync(activity + "?done=true", null)).EnsureSuccessStatusCode();
+                await Task.Delay(TimeSpan.FromSeconds(8.2));
+                Require(BrowserTransfer.TryDrainTransfers(), "update can proceed after transfer");
+                try
+                {
+                    using var duringInstall = await http.PostAsync(activity + "?done=false", null);
+                    Require(duringInstall.StatusCode == HttpStatusCode.ServiceUnavailable, "no new transfers while updating");
+                }
+                finally { BrowserTransfer.ResumeTransfers(); }
             }
             finally { await app.StopAsync(); await app.DisposeAsync(); }
         }
-        Console.WriteLine("PASS center: separate devices, restart, persistent outbox, selective retry, verified 1 GiB+ recovery, revocation");
+        Console.WriteLine("PASS center: verified 2 GiB+ sequential recovery, legacy recovery, device isolation, outbox, revocation and deferred-update gate");
     }
     static void Require(bool ok, string label) { if (!ok) throw new Exception(label); }
 }
