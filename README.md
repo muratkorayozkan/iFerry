@@ -2,11 +2,13 @@
 
 [Türkçe](#türkçe) · [English](#english) · [Windows x64 download](https://github.com/muratkorayozkan/iFerry/releases/latest)
 
-![iFerry on Windows with the Transfer Center selected, device pairing controls, Shortcut setup and outbox](docs/images/iferry-interface.png)
+![Animated tour of iFerry for Windows showing browser transfer, live folder sharing and iOS Shortcuts](docs/images/iferry-interface.gif)
+
+[Durağan ekran görüntüsü · Still screenshot](docs/images/iferry-interface.png)
 
 ## Türkçe
 
-**Geçici Wi-Fi ağı (v0.4.0).** iFerry’de **Geçici Wi-Fi ağı aç** düğmesine basın. iPhone kamerasıyla ilk QR kodunu okutun ve ağa katılın. Ardından **Tarayıcıdan aktarım** veya **Aktarım Merkezi** oturumu açıp ikinci, aktarım QR kodunu kullanın. Windows Mobil etkin noktasını önceden kapatın. v0.3.0 ve önceki sürümlerden geçerken tam ZIP paketini yeni bir klasöre çıkarın.
+**Geçici Wi-Fi ağı.** Windows Mobil etkin noktasını kapatıp iFerry’de **iPhone’u bağla** düğmesine basın. iPhone kamerasıyla ilk QR kodunu okutup ağa katılın. iFerry aktarım QR kodunu gösterdiğinde ikinci kodu okutun.
 
 iFerry, iPhone ve Windows arasında Wi-Fi üzerinden iki yönlü dosya aktarımı sağlar. Windows’u iPhone’un Kişisel Erişim Noktası’na bağlayarak kullanabilirsiniz. Telefonda Safari, Kestirmeler veya Dosyalar yeterlidir.
 
@@ -18,6 +20,7 @@ Her cihazın kendi adresi ve kalıcı giden kutusu vardır. Bir dosyayı tek ba�
 
 - **Kestirmeler.** Merkezdeki **İlk kurulum** yönergesiyle tek bir iFerry kestirmesi oluşturun. Paylaş menüsünden dosya, metin veya bağlantı gönderin. Ana ekrandan çalıştırdığınızda bilgisayardan bir dosya seçip kaydedin.
 - **Geçici aktarım.** Tarayıcıdan aktarım sekmesinde tek seferlik QR oturumu açabilirsiniz. Windows’tan gönderirken iPhone’da tek dosya seçebilir veya birkaçını ZIP olarak indirebilirsiniz.
+- **Canlı klasör paylaşımı.** Windows’ta bir klasör seçip QR kodunu iPhone’da okutun. Safari’de alt klasörleri gezebilir ve dosyaları indirebilirsiniz. Liste otomatik yenilenir. Paylaşımı kapattığınızda bağlantı sona erer.
 - **SMB.** Paylaşımı ve aktarım hesabını Windows’ta yönetici onayıyla yapılandırın. iPhone’da **Dosyalar → Göz At → Sunucuya Bağlan** yolunu izleyin.
 - **AirDrop.** Yerel AirDrop desteği geliştirme aşamasındadır. [Teknik durum](docs/airdrop.md)
 
@@ -25,7 +28,7 @@ Gelen dosyalar **Belgeler → iFerry** klasöründedir. Listede dosya adına tı
 
 ## English
 
-**Temporary Wi-Fi network (v0.4.0).** Click **Geçici Wi-Fi ağı aç** to open a temporary network. Scan the first QR code with the iPhone camera to join. Then start a browser transfer or Transfer Center session and scan its transfer QR code. Turn off Windows Mobile Hotspot before opening the network. When upgrading from v0.3.0 or earlier, extract the complete ZIP into a new folder.
+**Temporary Wi-Fi network.** Turn off Windows Mobile Hotspot and choose **Connect iPhone** in iFerry. Scan the first QR code with the iPhone camera to join the network. When iFerry shows the transfer QR code, scan it to open the transfer page.
 
 iFerry transfers files in both directions between iPhone and Windows over Wi-Fi. Connect Windows to the iPhone’s Personal Hotspot and use Safari, Shortcuts or Files on the phone.
 
@@ -37,6 +40,7 @@ Each device has its own address and persistent outbox. Requeue individual files 
 
 - **Shortcuts.** Follow the setup guide in the center to create a single iFerry shortcut. Run it from the share sheet to send files, text or links. Run it from the Home Screen to select and save a file from Windows.
 - **Temporary transfers.** Open a one-time QR session from the browser transfer tab. When receiving on iPhone, download individual files or a selection as a ZIP.
+- **Live folder sharing.** Choose a folder in Windows and scan the QR code on iPhone. Browse subfolders and download files in Safari. The list refreshes automatically. Stopping the share closes the link.
 - **SMB.** Configure the Windows share and transfer account with administrator approval. On iPhone, open **Files → Browse → Connect to Server**.
 - **AirDrop.** Native AirDrop support is in development. [Technical status](docs/airdrop.md)
 

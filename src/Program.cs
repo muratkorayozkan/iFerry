@@ -55,19 +55,10 @@ internal partial class TransferWindow : Window
         ConfigureTransferActions();
         ConfigureCenter();
         ConfigureAccessPoint();
-        foreach (var tab in new[] { browser, shortcut, smb, centerTab, airdrop })
+        ConfigureFolderShare();
+        foreach (var tab in new[] { browser, shortcut, smb, centerTab, folderTab, airdrop })
             tab.Checked += (_, _) => AnimateMethodPanel();
-        foreach (var button in new[] { send, browserSession, setup, account, update, open })
-        {
-            button.RenderTransform = new System.Windows.Media.TranslateTransform();
-            button.Click += (_, _) =>
-            {
-                if (SystemParameters.ClientAreaAnimation)
-                    button.RenderTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty,
-                        new System.Windows.Media.Animation.DoubleAnimation(2, 0, TimeSpan.FromMilliseconds(110))
-                        { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
-            };
-        }
+        ConfigureMotion();
         send.Click += async (_, _) => await ToggleDownloadAsync();
         browserSession.Click += async (_, _) => await ToggleBrowserAsync();
         account.Click += async (_, _) =>
@@ -132,7 +123,7 @@ internal partial class TransferWindow : Window
                     }
                     if (accessShutdown is not null || !accessToggle.IsEnabled ||
                         !centerToggle.IsEnabled || !browserSession.IsEnabled ||
-                        !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled)
+                        !send.IsEnabled || !setup.IsEnabled || !account.IsEnabled || !folderToggle.IsEnabled)
                     {
                         var busy = L.IsEnglish ? "An operation is still running. Wait for it to finish, then try again."
                             : "Bir işlem hâlâ sürüyor. Tamamlandığında güncellemeyi yeniden başlatın.";
@@ -142,7 +133,7 @@ internal partial class TransferWindow : Window
                     }
                     var prompt = L.T("{0} yüklensin ve iFerry yeniden başlatılsın mı?", pending.Tag);
                     applyingUpdate = true;
-                    if (centerServer is not null || browserServer is not null || downloadServer is not null || accessPoint is not null)
+                    if (centerServer is not null || browserServer is not null || downloadServer is not null || accessPoint is not null || folderServer is not null)
                         prompt += "\n\n" + (L.IsEnglish
                             ? "Updating closes open transfer sessions and temporary Wi-Fi. Wait for transfers to finish before continuing."
                             : "Güncelleme açık aktarım oturumlarını ve geçici Wi-Fi ağını kapatır. Devam etmeden önce aktarımların bitmesini bekleyin.");
@@ -160,6 +151,7 @@ internal partial class TransferWindow : Window
                     if (browserServer is not null) await ToggleBrowserAsync();
                     if (downloadServer is not null) await ToggleDownloadAsync();
                     if (centerServer is not null) await StopCenter();
+                    if (folderServer is not null) await StopFolderShare();
                     if (accessPoint is not null) await StopAccessPointAsync();
                     if (browserServer is not null || downloadServer is not null)
                         throw new InvalidOperationException(L.T("Önce aktarım oturumlarını kapatın."));
@@ -247,12 +239,9 @@ internal partial class TransferWindow : Window
     {
         if (!SystemParameters.ClientAreaAnimation) return;
         var duration = TimeSpan.FromMilliseconds(160);
-        methodPanel.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(.72, 1, duration)
-            { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+        AnimateMotion(methodPanel, OpacityProperty, .60, 1, duration);
         var shift = (System.Windows.Media.TranslateTransform)methodPanel.RenderTransform;
-        shift.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty,
-            new System.Windows.Media.Animation.DoubleAnimation(5, 0, duration)
-            { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+        AnimateMotion(shift, System.Windows.Media.TranslateTransform.YProperty, 9, 0, duration);
     }
 
     static BitmapImage MakeQr(string address)

@@ -96,5 +96,6 @@ try
     await Close(reset.Server);
     Console.WriteLine("PASS: 1 GiB+ upload, resume offset, replay, SHA-256, Shortcut uploads and text, transfer status, selective downloads, pairing rotation.");
     await CenterChecks.Run(folder);
+    await FolderShareChecks.Run(folder);
 }
 finally {directory.Delete(true);}

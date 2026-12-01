@@ -7,6 +7,8 @@
  <Window.Resources>
   <BooleanToVisibilityConverter x:Key="visible"/>
   <Style TargetType="RadioButton">
+   <EventSetter Event="MouseEnter" Handler="MotionEnter"/>
+   <EventSetter Event="MouseLeave" Handler="MotionLeave"/>
    <Setter Property="Foreground" Value="#CFDDDF"/>
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
@@ -19,12 +21,16 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="Button">
+   <EventSetter Event="MouseEnter" Handler="MotionEnter"/>
+   <EventSetter Event="MouseLeave" Handler="MotionLeave"/>
+   <EventSetter Event="Click" Handler="MotionClick"/>
    <Setter Property="Foreground" Value="#E5F1F1"/><Setter Property="Background" Value="#263843"/><Setter Property="Padding" Value="16,10"/><Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-    <Border x:Name="shell" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+    <Border x:Name="shell" Background="{TemplateBinding Background}" CornerRadius="9" BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
     <ControlTemplate.Triggers>
      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="shell" Property="Opacity" Value=".85"/></Trigger>
      <Trigger Property="IsPressed" Value="True"><Setter TargetName="shell" Property="Opacity" Value=".68"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="shell" Property="BorderBrush" Value="#91E4CA"/></Trigger>
      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="shell" Property="Opacity" Value=".5"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
@@ -58,6 +64,7 @@
     <RadioButton x:Name="shortcut" Content="{local:Ui 3}" Margin="6,0,0,0"/>
     <RadioButton x:Name="smb" Content="SMB" Margin="6,0,0,0"/>
     <RadioButton x:Name="centerTab" Content="{local:Ui 4}" Margin="6,0,0,0"/>
+    <RadioButton x:Name="folderTab" Margin="6,0,0,0"/>
     <RadioButton x:Name="airdrop" Content="AirDrop" Margin="6,0,0,0"/>
    </WrapPanel>
    <Button x:Name="accessToggle" Content="{local:Ui 5}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
@@ -66,6 +73,16 @@
    <Image x:Name="accessQr" Width="145" HorizontalAlignment="Left" Visibility="Collapsed"/>
   <Grid x:Name="methodPanel">
   <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+  <Border Visibility="{Binding ElementName=folderTab,Path=IsChecked,Converter={StaticResource visible}}" Background="#192630" Padding="20" CornerRadius="14">
+   <StackPanel>
+    <TextBlock x:Name="folderTitle" FontSize="22" FontWeight="SemiBold"/>
+    <TextBlock x:Name="folderHint" TextWrapping="Wrap" Margin="0,8,0,12"/>
+    <Button x:Name="folderToggle" HorizontalAlignment="Left"/>
+    <TextBlock x:Name="folderStatus" TextWrapping="Wrap" Margin="0,8"/>
+    <Image x:Name="folderQr" Width="190" Height="190" HorizontalAlignment="Left" Visibility="Collapsed"/>
+    <TextBox x:Name="folderLink" IsReadOnly="True" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed"/>
+   </StackPanel>
+  </Border>
   <Border Visibility="{Binding ElementName=centerTab,Path=IsChecked,Converter={StaticResource visible}}" Background="#192630" Padding="20" CornerRadius="14"><StackPanel>
    <TextBlock Text="{local:Ui 4}" FontSize="22" FontWeight="SemiBold"/>
    <Button x:Name="centerToggle" Content="{local:Ui 6}" HorizontalAlignment="Left" Margin="0,8"/>

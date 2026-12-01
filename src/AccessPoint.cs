@@ -23,7 +23,7 @@ internal partial class TransferWindow
         {
             if (accessPoint is not null && guidedConnection && browserServer is not null && browserSession.IsEnabled)
                 await ToggleBrowserAsync();
-            if (browserServer is not null || downloadServer is not null || centerServer is not null ||
+            if (browserServer is not null || downloadServer is not null || centerServer is not null || folderServer is not null ||
                 !browserSession.IsEnabled || !send.IsEnabled || !centerToggle.IsEnabled)
             {
                 accessStatus.Text = L.T("Önce aktarım oturumlarını kapatın.");

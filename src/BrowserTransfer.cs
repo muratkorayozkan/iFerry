@@ -39,7 +39,7 @@ internal static partial class BrowserTransfer
             var path = context.Request.Path.Value ?? "";
             bool transfer = HttpMethods.IsPost(context.Request.Method) ||
                 (HttpMethods.IsGet(context.Request.Method) &&
-                 (path.Contains("/file/", StringComparison.Ordinal) ||
+                 (path.Contains("/file/", StringComparison.Ordinal) || path.EndsWith("/download", StringComparison.Ordinal) ||
                   path.IndexOf('/', 1) < 0));
             if (!transfer) { await next(); return; }
             lock (transferGate)
