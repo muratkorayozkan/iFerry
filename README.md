@@ -58,3 +58,9 @@ dotnet publish src/iFerry.csproj -c Release --self-contained false -r win-x64 -o
 Sürüm, GitHub etiketi ve ZIP adı eşleşmelidir. ZIP’in kökünde yayımlanan on çalışma dosyasını tutun ve PDB dosyasını dışarıda bırakın. GitHub varlığı `uploaded` durumunda olmalı ve SHA-256 özeti sunmalıdır.
 
 The project version, GitHub tag and ZIP name must match, for example `0.4.0`, `v0.4.0` and `iFerry-v0.4.0-Windows-x64.zip`. Include the ten published runtime and setup files at the ZIP root, excluding the PDB. The GitHub asset must be in the `uploaded` state and expose its SHA-256 digest.
+
+## Lisans / License
+
+iFerry, MIT lisansı ile sunulur. iFerry is available under the MIT License. [MIT License](LICENSE)
+
+Kalam ve js-sha256 kendi lisanslarıyla dağıtılır. Kalam and js-sha256 are distributed under their respective licenses. [Kalam OFL](src/fonts/OFL.txt) · [js-sha256 license](src/web/SHA256-LICENSE.txt)
